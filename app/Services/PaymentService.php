@@ -174,6 +174,11 @@ class PaymentService
                 }
             }
 
+            // His whole debt is paid: his «وضع» notes close, except those carrying a reminder.
+            if ($plan !== []) {
+                app(SubscriberNoteService::class)->closeWhenSettled($account->subscriber_id, $payment->receipt_number);
+            }
+
             return $payment->fresh();
         });
     }

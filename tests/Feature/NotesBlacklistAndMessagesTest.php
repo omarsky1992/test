@@ -6,6 +6,7 @@ use App\Enums\DebtBucket;
 use App\Enums\DebtSource;
 use App\Enums\DocumentStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\PaymentType;
 use App\Exceptions\BusinessRuleException;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\EmployeeHome;
@@ -43,6 +44,7 @@ use App\Services\SubscriberNoteService;
 use App\Support\SubscriberFlags;
 use App\WhatsApp\BroadcastService;
 use App\WhatsApp\Notifier;
+use App\WhatsApp\NumberRegistry;
 use App\WhatsApp\Outbox;
 use App\WhatsApp\WahaGateway;
 use Carbon\CarbonImmutable;
@@ -499,5 +501,27 @@ class NotesBlacklistAndMessagesTest extends TestCase
         } catch (BusinessRuleException) {
             $this->addToAssertionCount(1);
         }
+    }
+
+    public function test_paying_all_his_debt_closes_his_notes_without_a_reminder(): void
+    {
+        $account = $this->account('صادق الوضع');
+        $notes = app(SubscriberNoteService::class);
+        app(NumberRegistry::class)->add('07701111111', $this->admin, 'هاتف المدير');
+        $plain = $notes->add($account->subscriber, 'يريد يدفع آخر الشهر');
+        $reminded = $notes->add($account->subscriber, 'ذكّرني بيه', now()->addDay());
+        $first = app(DebtService::class)->create($account, 20000, DebtBucket::Primary);
+        app(DebtService::class)->create($account, 10000, DebtBucket::Secondary);
+
+        // Part of his debt: the notes stay.
+        app(PaymentService::class)->record($account, 20000, PaymentMethod::Cash, $this->cash(), PaymentType::DebtPayment);
+        $this->assertSame(['active', 'active'], [$plain->fresh()->status, $reminded->fresh()->status]);
+
+        // The rest: the note without a reminder closes, the one with a reminder stays.
+        $payment = app(PaymentService::class)->record($account, 10000, PaymentMethod::Cash, $this->cash(), PaymentType::DebtPayment);
+        $this->assertSame(['closed', 'active'], [$plain->fresh()->status, $reminded->fresh()->status]);
+        $this->assertSame("انسد كل دينه بالسند {$payment->receipt_number}", $plain->fresh()->close_reason);
+        $this->assertSame(1, AuditLog::where('action', 'note.closed')->count());
+        $this->assertNotNull($first);
     }
 }

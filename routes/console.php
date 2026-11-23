@@ -372,7 +372,9 @@ Artisan::command('custody:check', function (Settings $settings, TreasuryService 
     $custodies = MoneyAccount::with('user')->where('kind', MoneyAccountKind::Custody)->whereNotNull('user_id')->get();
     $this->line('العهد:');
     foreach ($custodies as $c) {
-        $this->line('  '.$c->user?->name.': '.number_format($treasury->balance($c)).($c->user?->is_active ? '' : ' (الموظف غير فعّال)'));
+        $this->line('  '.$c->user?->name.': '.number_format($treasury->balance($c))
+            .' · الباقي من قبل اليوم: '.number_format(app(CustodyReminders::class)->leftover($c, $now->startOfDay()))
+            .($c->user?->is_active ? '' : ' (الموظف غير فعّال)'));
     }
     if ($custodies->isEmpty()) {
         $this->line('  ما اكو أي عهدة');

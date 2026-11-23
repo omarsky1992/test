@@ -5,6 +5,7 @@ namespace App\WhatsApp;
 use App\Enums\MoneyAccountKind;
 use App\Exceptions\BusinessRuleException;
 use App\Models\CustodyReminder;
+use App\Models\LedgerEntry;
 use App\Models\MoneyAccount;
 use App\Models\User;
 use App\Models\WhatsappNumber;
@@ -49,6 +50,18 @@ class CustodyReminders
             ->filter(fn (WhatsappNumber $n) => $n->user?->is_active && $n->user->hasRole('admin'))->values();
     }
 
+    /**
+     * What a custody held when $dayStart began and still holds: the balance then, less everything
+     * that went out since (handovers, transfers, purchases), never more than it holds now.
+     */
+    public function leftover(MoneyAccount $custody, CarbonImmutable $dayStart): int
+    {
+        $before = (int) LedgerEntry::where('ledger_account_id', $custody->ledger_account_id)->where('occurred_at', '<', $dayStart)->sum(DB::raw('debit - credit'));
+        $out = (int) LedgerEntry::where('ledger_account_id', $custody->ledger_account_id)->where('occurred_at', '>=', $dayStart)->sum('credit');
+
+        return max(0, min($before - $out, $this->treasury->balance($custody)));
+    }
+
     /** Queues today's reminders once the hour has come. Returns how many messages were queued. */
     public function queueDue(?CarbonImmutable $now = null): int
     {
@@ -66,7 +79,9 @@ class CustodyReminders
         $custodies = MoneyAccount::with('user')->where('kind', MoneyAccountKind::Custody)->whereNotNull('user_id')->orderBy('id')->get();
         foreach ($custodies as $custody) {
             $employee = $custody->user;
-            if ($employee === null || ! $employee->is_active || ($balance = $this->treasury->balance($custody)) <= 0) {
+            // Only what was left at the end of yesterday and not handed over since: today's collections
+            // are not reminded (they are handed over tonight and reminded tomorrow if not).
+            if ($employee === null || ! $employee->is_active || ($balance = $this->leftover($custody, $now->startOfDay())) <= 0) {
                 continue;
             }
             foreach ($numbers as $number) {
@@ -80,7 +95,7 @@ class CustodyReminders
                 // Yesterday's reminder for the same employee is answered by today's.
                 CustodyReminder::where('user_id', $employee->id)->where('whatsapp_number_id', $number->id)
                     ->where('status', 'sent')->whereKeyNot($reminder->id)->update(['status' => 'expired']);
-                $body = "💼 تذكير تنزيل عهدة\nعهدة {$employee->name}: ".Money::format($balance)
+                $body = "💼 تذكير تنزيل عهدة\nعهدة {$employee->name} الباقية من قبل اليوم: ".Money::format($balance)
                     ."\nرد على هذه الرسالة بـ«نعم» أو 1 تنزل كاملة إلى «{$box->name}»، أو اكتب مبلغ أقل ينزل المبلغ المكتوب."
                     ."\n(عهدة رقم {$reminder->id})";
                 if ($this->outbox->queue($number->phone, $body, 'alert_custody', "custody:{$reminder->id}")) {
@@ -200,7 +215,17 @@ class CustodyReminders
 
                 return Result::failed("ما بقت عهدة عند {$name}.");
             }
-            $take = $yes ? $balance : $amount;
+            // «نعم»/«1» on the morning reminder hands over yesterday's leftover only; on «تنزيل عهدة فلان» all of it.
+            $custodyBox = $this->finance->custodyAccount($reminder->user);
+            $all = $reminder->source === 'daily'
+                ? min($balance, $this->leftover($custodyBox, CarbonImmutable::parse($reminder->reminded_on->toDateString(), config('app.timezone'))->startOfDay()))
+                : $balance;
+            if ($yes && $all <= 0) {
+                $locked->update(['status' => 'done', 'amount' => 0, 'answered_at' => now(), 'answered_by' => $user->id]);
+
+                return Result::failed("عهدة {$name} المتبقية من قبل اليوم نزلت كلها.");
+            }
+            $take = $yes ? $all : $amount;
             if ($take > $balance) {
                 return Result::failed('المبلغ أكبر من عهدة '.$name.' الحالية ('.Money::format($balance).'). اكتب مبلغ أقل أو «نعم» للكل.');
             }

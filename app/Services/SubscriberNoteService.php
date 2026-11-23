@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\DebtStatus;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Debt;
 use App\Models\Subscriber;
 use App\Models\SubscriberNote;
 use App\Models\WhatsappNumber;
@@ -69,6 +71,31 @@ class SubscriberNoteService
 
             return $note;
         });
+    }
+
+    /**
+     * A payment that leaves the subscriber with no open debt (primary or secondary) closes his
+     * active notes that carry no reminder; a note with a reminder stays as it is. Done by the system
+     * for whoever recorded the payment (no «notes.close» needed), audited per note.
+     */
+    public function closeWhenSettled(int $subscriberId, string $receipt): int
+    {
+        $owes = Debt::whereHas('account', fn ($q) => $q->where('subscriber_id', $subscriberId))
+            ->whereIn('status', [DebtStatus::Open, DebtStatus::Partial])->exists();
+        if ($owes) {
+            return 0;
+        }
+        $notes = SubscriberNote::where('subscriber_id', $subscriberId)->where('status', 'active')->whereNull('remind_at')->get();
+        foreach ($notes as $note) {
+            $reason = "انسد كل دينه بالسند {$receipt}";
+            $note->update(['status' => 'closed', 'closed_at' => now(), 'closed_by' => Auth::id(), 'close_reason' => $reason]);
+            $this->audit->log('note.closed', $note, ['status' => 'active'], ['status' => 'closed'], $reason, $subscriberId);
+        }
+        if ($notes->isNotEmpty()) {
+            SubscriberFlags::forget();
+        }
+
+        return $notes->count();
     }
 
     /** Hides a note (written by mistake); who deleted it and when are kept, and the audit log keeps its text. */
