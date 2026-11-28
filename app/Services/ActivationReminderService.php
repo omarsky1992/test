@@ -53,6 +53,8 @@ class ActivationReminderService
                 'account' => $account->username, 'days' => $days, 'numbers' => $numberIds, 'title' => $title, 'hours_before' => $hoursBefore ?: null, 'ends_at' => $ends ? CarbonImmutable::instance($ends)->toIso8601String() : null,
             ], subscriberId: $account->subscriber_id);
 
+            self::forgetLoans();
+
             return $reminder;
         });
     }
@@ -65,6 +67,7 @@ class ActivationReminderService
         }
         $reminder->update(['cancelled_at' => now(), 'cancelled_by' => Auth::id()]);
         $this->audit->log('activation_reminder.cancelled', $reminder, null, null, subscriberId: $reminder->subscriber_id);
+        self::forgetLoans();
     }
 
     /** How close (days) a «قرضه» reminder must be to an activation for it to be marked «قرضة فراس». */
@@ -77,12 +80,40 @@ class ActivationReminderService
      */
     public static function isLoan(AccountRenewal $renewal): bool
     {
-        $at = CarbonImmutable::instance($renewal->detected_at ?? $renewal->created_at ?? now());
+        $at = CarbonImmutable::instance($renewal->detected_at ?? $renewal->created_at ?? now())->getTimestamp();
+        $window = self::LOAN_WINDOW_DAYS * 86400;
+        foreach (self::loanReminders()[$renewal->account_id] ?? [] as $created) {
+            if (abs($created - $at) <= $window) {
+                return true;
+            }
+        }
 
-        return ActivationReminder::where('account_id', $renewal->account_id)
-            ->where('title', CommandExecutor::LOAN_TITLE)->whereNull('cancelled_at')
-            ->whereBetween('created_at', [$at->subDays(self::LOAN_WINDOW_DAYS), $at->addDays(self::LOAN_WINDOW_DAYS)])
-            ->exists();
+        return false;
+    }
+
+    /**
+     * Every not-cancelled «قرضه» reminder as account id => creation times, read once per request
+     * (a list shows many rows; each row must not ask the database again). The rows are few.
+     *
+     * @return array<int, list<int>>
+     */
+    private static function loanReminders(): array
+    {
+        if (! app()->bound('loan-reminders')) {
+            $map = [];
+            foreach (ActivationReminder::where('title', CommandExecutor::LOAN_TITLE)->whereNull('cancelled_at')->get(['account_id', 'created_at']) as $r) {
+                $map[$r->account_id][] = $r->created_at->getTimestamp();
+            }
+            app()->instance('loan-reminders', $map);
+        }
+
+        return app('loan-reminders');
+    }
+
+    /** A new or cancelled reminder: the next isLoan() reads them again. */
+    public static function forgetLoans(): void
+    {
+        app()->forgetInstance('loan-reminders');
     }
 
     /** The line under the subscriber's name in the activation lists: a new subscriber, a «قرضه». */

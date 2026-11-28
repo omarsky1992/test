@@ -104,6 +104,8 @@ class NoteActions
         return match (true) {
             $record instanceof Subscriber => $record,
             $record instanceof Account => $record->subscriber,
+            // The table usually loaded the subscriber already: no second query per row.
+            $record !== null && $record->relationLoaded('subscriber') => $record->getRelation('subscriber'),
             $record !== null && isset($record->subscriber_id) => Subscriber::find($record->subscriber_id),
             default => null,
         };
