@@ -34,6 +34,8 @@ class ClaudeInterpreter implements Interpreter
         - void_debt: delete/cancel a subscriber's debt ("امسح دين محمد"). subscriber; amount only if stated.
         - set_app: record a subscriber's program/app ("برنامج محمد F15", "تطبيق محمد رقم 9"): subscriber and the
           program code in "text" (e.g. "F15", "9"); it is appended to his notes beside the old one.
+        - activation_reminder: «تذكير 7 محمد»: set the 7-day activation reminder for a subscriber (sent to every
+          authorized number once his subscription ends). subscriber only.
         - loan_reminder: «فراس قرضه محمد» / «قرضه محمد»: set the alert «فعله ابو حسن» for a subscriber, 5 hours
           before his subscription ends. subscriber only.
         - query: a question. query = secondary_debts (الديون الثانوية), primary_debts (الديون الأولية),

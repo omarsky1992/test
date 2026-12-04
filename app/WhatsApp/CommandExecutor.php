@@ -92,6 +92,7 @@ class CommandExecutor
                 'void_debt' => $this->voidDebt($command, $user),
                 'set_app' => $this->setApp($command, $user),
                 'loan_reminder' => $this->loanReminder($command, $user),
+                'activation_reminder' => $this->activationReminder($command, $user),
                 'query' => $this->query($command, $user),
                 'clarify' => Result::clarify($command->question ?? 'ما فهمت الطلب تماماً، وضّحه أكثر.'),
                 default => Result::clarify($command->question ?? self::help()),
@@ -103,7 +104,7 @@ class CommandExecutor
 
     public static function help(): string
     {
-        return "ما فهمت الطلب. أمثلة:\n• محمد رمضان فعلته سبع أيام\n• علي حسين دفع 25 الف\n• سجل دين على محمد 20 الف\n• ناقل دين محمد\n• بعت راوتر ب 40 الف\n• شريت كيبل 30 متر سعر المتر 5 آلاف\n• امسح دين محمد\n• برنامج محمد\n• الديون الثانوية / المتأخرين / مبيعات اليوم / عهد الموظفين";
+        return "ما فهمت الطلب. أمثلة:\n• محمد رمضان فعلته سبع أيام\n• علي حسين دفع 25 الف\n• سجل دين على محمد 20 الف\n• ناقل دين محمد\n• بعت راوتر ب 40 الف\n• شريت كيبل 30 متر سعر المتر 5 آلاف\n• امسح دين محمد\n• برنامج محمد\n• تذكير 7 محمد\n• الديون الثانوية / المتأخرين / مبيعات اليوم / عهد الموظفين";
     }
 
     private function activate(Command $c, User $user): Result
@@ -542,6 +543,33 @@ class CommandExecutor
         };
 
         return Result::done('⏰ تم: تنبيه «'.self::LOAN_TITLE."» على {$name} ({$account->username}) لأرقام التنبيهات.\n{$when}.", [
+            'reminder_id' => $reminder->id, 'account_id' => $account->id,
+        ]);
+    }
+
+    /** «تذكير 7 فلان»: «تذكير تفعيل 7 أيام» on his account, to every authorized number (as from his page). */
+    private function activationReminder(Command $c, User $user): Result
+    {
+        if (! $user->can('reminders.activation')) {
+            return Result::denied();
+        }
+        if ($c->subscriber === null || trim($c->subscriber) === '') {
+            return Result::clarify('اكتب: تذكير 7 ثم اسم المشترك.');
+        }
+        $account = $this->findAccount($c->subscriber);
+        if (is_string($account)) {
+            return Result::clarify($account);
+        }
+        $reminder = app(ActivationReminderService::class)->set($account, null, 7);
+        $name = $account->subscriber->full_name;
+        $ends = SubscriberStatus::endsAt($account);
+        $when = match (true) {
+            $ends === null => 'ما معروف تاريخ انتهاء اشتراكه، فيوصل التذكير هسه',
+            CarbonImmutable::instance($ends)->isPast() => 'اشتراكه منتهي، فيوصل التذكير هسه',
+            default => 'يوصل لما ينتهي اشتراكه: '.CarbonImmutable::instance($ends)->setTimezone(config('app.timezone'))->format('Y/m/d').' الساعة '.MessageTemplate::hour($ends),
+        };
+
+        return Result::done("⏰ تم: تذكير تفعيل 7 أيام على {$name} ({$account->username}) لكل الأرقام.\n{$when}.", [
             'reminder_id' => $reminder->id, 'account_id' => $account->id,
         ]);
     }

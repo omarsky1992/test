@@ -127,6 +127,10 @@ class SubscriberResource extends Resource
                         ->helperText(fn (Subscriber $r) => SubscriberFlags::tooltip($r->id))
                         ->url(fn (Subscriber $r) => SubscriberFlags::hasNotes($r->id) ? SubscriberFlags::notesUrl($r->id) : null),
                     TextEntry::make('phone')->label('رقم الهاتف')->url(fn (Subscriber $r) => "tel:{$r->phone}")->extraAttributes(['dir' => 'ltr']),
+                    // The second number, on the page itself (not only in «تعديل»); marked when it gets the messages.
+                    TextEntry::make('alt_phone')->label('الرقم الثاني')->visible(fn (Subscriber $r) => filled($r->alt_phone))
+                        ->url(fn (Subscriber $r) => "tel:{$r->alt_phone}")->extraAttributes(['dir' => 'ltr'])
+                        ->helperText(fn (Subscriber $r) => $r->notify_alt_phone ? 'الرسائل تروح لهذا الرقم' : null),
                     TextEntry::make('code')->label('رقم المشترك'),
                     TextEntry::make('status')->label('الحالة')->badge(),
                     TextEntry::make('address')->label('العنوان')->placeholder('—')->columnSpan(2),
@@ -145,6 +149,23 @@ class SubscriberResource extends Resource
         ]);
     }
 
+    /**
+     * «ملاحظات» in natural order: codes that are numbers first (1, 2, 10 …), then letter codes by their
+     * letters and number (F1, F2, F10 …), the empty ones always last. Only the first code counts
+     * («F15 + 9» sorts as F15).
+     */
+    public static function sortByNotes(Builder $query, string $direction): Builder
+    {
+        $dir = strtolower($direction) === 'desc' ? 'desc' : 'asc';
+
+        return $query
+            ->orderByRaw("(coalesce(trim(subscribers.notes), '') = '') asc")
+            ->orderByRaw("(subscribers.notes ~ '^\\s*[0-9]') ".($dir === 'asc' ? 'desc' : 'asc'))
+            ->orderByRaw("upper(substring(subscribers.notes from '^\\s*([A-Za-z]*)')) {$dir}")
+            ->orderByRaw("substring(subscribers.notes from '^\\s*[A-Za-z]*\\s*([0-9]{1,15})')::bigint {$dir} nulls last")
+            ->orderBy('subscribers.notes', $dir);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -160,6 +181,10 @@ class SubscriberResource extends Resource
                     ->searchable(query: fn (Builder $query, string $search) => $query->search($search))
                     ->url(fn (Subscriber $r) => SubscriberFlags::subscriberUrl($r->id)), fn (Subscriber $r) => $r->id),
                 TextColumn::make('phone')->label('الهاتف')->extraAttributes(['dir' => 'ltr']),
+                // «ملاحظات» holds the program code (9, 15, F1, F15 …): searchable, and sorted naturally.
+                TextColumn::make('notes')->label('ملاحظات')->placeholder('—')->limit(30)->tooltip(fn (Subscriber $r) => $r->notes)
+                    ->searchable(query: fn (Builder $query, string $search) => $query->where('subscribers.notes', 'ilike', '%'.addcslashes($search, '%_\\').'%'))
+                    ->sortable(query: fn (Builder $query, string $direction) => self::sortByNotes($query, $direction)),
                 TextColumn::make('accounts_count')->label('الحسابات')->alignCenter(),
                 // Where each subscription is plugged in: its FAT and port (several accounts, one line each).
                 TextColumn::make('fat_port')->label('الفات / البورت')->listWithLineBreaks()->placeholder('—')

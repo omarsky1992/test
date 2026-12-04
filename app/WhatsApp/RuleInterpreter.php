@@ -92,6 +92,10 @@ class RuleInterpreter implements Interpreter
         if (preg_match('/^(?:امسح|احذف|الغي|شيل)\s+(?:دين|ديون)\s+(.+)$/u', $t, $m)) {
             return new Command('void_debt', subscriber: $m[1]);
         }
+        // «تذكير 7 محمد»: «تذكير تفعيل 7 أيام» for him, to every authorized number.
+        if (preg_match('/^(?:تذكير|ذكرني)\s+(?:7|سبعه|سبع)\s+(?:ايام\s+|يوم\s+)?(?:بخصوص\s+|ل)?(.+)$/u', $t, $m)) {
+            return new Command('activation_reminder', subscriber: $m[1]);
+        }
         // «فراس قرضه محمد»: the alert «فعله ابو حسن» 5 hours before his subscription ends.
         if (preg_match('/^(?:فراس\s+)?(?:قرضه|اقرضه|قرض)\s+(?:بخصوص\s+|ل)?(.+)$/u', $t, $m)) {
             return new Command('loan_reminder', subscriber: $m[1]);

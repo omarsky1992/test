@@ -932,4 +932,25 @@ class WhatsAppTest extends TestCase
 
         return $this->cash();
     }
+
+    public function test_tadhkir_7_sets_the_7_day_reminder_for_every_number(): void
+    {
+        $account = $this->subscriber('حيدر كاظم');
+        $account->update(['external_ends_at' => now()->addDays(2)->setTime(20, 0)]);
+        app(NumberRegistry::class)->add('07709998877', $this->admin, 'هاتف ثاني');
+
+        $this->assertSame('activation_reminder', (new RuleInterpreter)->interpret('تذكير 7 حيدر كاظم')?->intent);
+        $this->assertSame('activation_reminder', (new RuleInterpreter)->interpret('تذكير ٧ ايام حيدر كاظم')?->intent);
+        $this->text('تذكير 7 حيدر كاظم');
+        $this->assertStringContainsString('⏰ تم: تذكير تفعيل 7 أيام على حيدر كاظم', $this->wa->lastReply());
+        $this->assertStringContainsString('لكل الأرقام', $this->wa->lastReply());
+
+        // Every authorized number (none chosen), due when his subscription ends, no title, a reminder only.
+        $reminder = ActivationReminder::sole();
+        $this->assertSame([null, 7, 0, null], [$reminder->number_ids, $reminder->days, $reminder->hours_before, $reminder->title]);
+        $ends = SubscriberStatus::endsAt($account->fresh());
+        $this->assertSame(0, app(Notifier::class)->activationReminders(CarbonImmutable::instance($ends)->subMinute()));
+        $this->assertSame(2, app(Notifier::class)->activationReminders(CarbonImmutable::instance($ends)->addMinute()));
+        $this->assertSame(0, Debt::count());
+    }
 }

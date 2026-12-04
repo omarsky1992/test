@@ -524,4 +524,28 @@ class NotesBlacklistAndMessagesTest extends TestCase
         $this->assertSame(1, AuditLog::where('action', 'note.closed')->count());
         $this->assertNotNull($first);
     }
+
+    public function test_the_notes_column_sorts_numbers_then_f_codes_and_the_second_number_shows(): void
+    {
+        $made = [];
+        foreach (['F10', '9', '', 'F2', '15', 'f1 + 3', '2'] as $i => $note) {
+            $made[$note] = $this->account("ترتيب {$i}", "SORT{$i}")->subscriber;
+            $made[$note]->update(['notes' => $note === '' ? null : $note]);
+        }
+
+        $names = fn (string $dir) => Subscriber::query()->tap(fn ($q) => SubscriberResource::sortByNotes($q, $dir))->pluck('notes')->map(fn ($n) => $n ?? '')->all();
+        $this->assertSame(['2', '9', '15', 'f1 + 3', 'F2', 'F10', ''], $names('asc'));
+        $this->assertSame(['F10', 'F2', 'f1 + 3', '15', '9', '2', ''], $names('desc'));
+
+        Livewire::test(ListSubscribers::class)->assertSee('ملاحظات')
+            ->sortTable('notes')->assertCanSeeTableRecords([$made['2'], $made['9'], $made['15'], $made['f1 + 3']], inOrder: true)
+            ->searchTable('F10')->assertCanSeeTableRecords([$made['F10']])->assertCanNotSeeTableRecords([$made['9']]);
+
+        // The second number on the page itself, marked when the messages go to it.
+        $two = $made['9'];
+        $two->update(['alt_phone' => '07801234567', 'notify_alt_phone' => true]);
+        $this->get(SubscriberResource::getUrl('view', ['record' => $two]))->assertOk()
+            ->assertSee('الرقم الثاني')->assertSee('07801234567')->assertSee('الرسائل تروح لهذا الرقم');
+        $this->get(SubscriberResource::getUrl('view', ['record' => $made['F2']]))->assertOk()->assertDontSee('الرقم الثاني');
+    }
 }
