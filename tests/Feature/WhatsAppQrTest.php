@@ -560,4 +560,28 @@ class WhatsAppQrTest extends TestCase
             ->expectsOutputToContain('يُرسل الآن (محجوزة): 0');
         $this->assertSame(2, WhatsappOutbox::where('status', 'sent')->count());
     }
+
+    public function test_each_phone_has_its_own_run_and_one_phone_down_never_stops_the_other(): void
+    {
+        $outbox = app(Outbox::class);
+        app(Settings::class)->set('whatsapp.notify_separate', true);
+        config(['whatsapp.waha_notify.url' => 'http://waha-notify:3000', 'whatsapp.waha_notify.api_key' => 'waha-key']);
+        // The subscribers' phone is cut off («FAILED»), the commands' phone works.
+        Http::fake(fn (Request $r) => match (true) {
+            str_starts_with($r->url(), 'http://waha-notify:3000/api/sessions/default') => Http::response(['name' => 'default', 'status' => 'FAILED']),
+            str_ends_with($r->url(), '/api/sessions/default') => Http::response(['name' => 'default', 'status' => 'WORKING']),
+            default => Http::response(['id' => 'x']),
+        });
+        $sub = $outbox->queue('07901110003', 'رسالة مشترك', 'sub_payment');
+        $alert = $outbox->queue('07702222222', 'تنبيه موظف', 'alert_must_activate');
+
+        // The commands' run sends the staff alert; the subscriber's message waits for its own phone.
+        $this->artisan('whatsapp:dispatch', ['--line' => 'main'])->assertSuccessful();
+        $this->artisan('whatsapp:dispatch', ['--line' => 'notify'])->assertSuccessful();
+        $this->assertSame(['sent', 'pending'], [$alert->fresh()->status, $sub->fresh()->status]);
+        Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/api/sendText') && $r['text'] === 'رسالة مشترك');
+
+        // The notify run never touches the commands' phone, and the main run never sends a subscriber's message.
+        Http::assertNotSent(fn (Request $r) => $r->url() === 'http://waha:3000/api/sendText' && $r['text'] === 'رسالة مشترك');
+    }
 }

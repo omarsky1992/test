@@ -333,25 +333,30 @@ Artisan::command('whatsapp:scan', function (Notifier $notifier, Inbox $inbox) {
     $this->info("Queued {$alerts} staff alerts and {$messages} subscriber messages.");
 })->purpose('Queue the WhatsApp alerts for staff and the automatic messages for subscribers');
 
-Artisan::command('whatsapp:dispatch', function (Outbox $outbox, Gateway $gateway, Settings $settings, Notifier $notifier) {
+Artisan::command('whatsapp:dispatch {--line=all : main = the commands phone only, notify = the subscribers phone only}', function (Outbox $outbox, Gateway $gateway, Settings $settings, Notifier $notifier) {
     // Never wait for ever on a row another process holds, nor on a stuck query.
     if (DB::getDriverName() === 'pgsql') {
         DB::statement("set lock_timeout = '20s'");
         DB::statement("set statement_timeout = '60s'");
     }
-    // Note reminders are queued here, every minute, so they go out at the time chosen.
-    $notifier->noteReminders();
-    $notifier->activationReminders();
+    $only = in_array($this->option('line'), ['main', 'notify'], true) ? $this->option('line') : 'all';
     $separate = $outbox->separateLines();
-    // With the QR connection, nothing is tried while the phone is not linked: the queue waits.
-    if ($settings->get('whatsapp.driver') === 'meta' || ($gateway instanceof WahaGateway && $gateway->isConnected())) {
-        [$sent, $failed] = $outbox->dispatch($gateway, line: $separate ? 'main' : 'all');
-        if ($sent + $failed > 0) {
-            $this->info("Sent {$sent}, failed {$failed}.");
+    // Each phone has its own run (--line), so one phone that is slow, cut off or banned never holds the
+    // other back; with one phone, the «main» run sends everything.
+    if ($only !== 'notify') {
+        // Note reminders are queued here, every minute, so they go out at the time chosen.
+        $notifier->noteReminders();
+        $notifier->activationReminders();
+        // With the QR connection, nothing is tried while the phone is not linked: the queue waits.
+        if ($settings->get('whatsapp.driver') === 'meta' || ($gateway instanceof WahaGateway && $gateway->isConnected())) {
+            [$sent, $failed] = $outbox->dispatch($gateway, line: $separate ? 'main' : 'all');
+            if ($sent + $failed > 0) {
+                $this->info("Sent {$sent}, failed {$failed}.");
+            }
         }
     }
     // The subscribers' messages wait for the second phone; they never go out from the staff's number.
-    if ($separate && ($notify = WahaGateway::line('notify'))->isConnected()) {
+    if ($only !== 'main' && $separate && ($notify = WahaGateway::line('notify'))->isConnected()) {
         [$sent, $failed] = $outbox->dispatch($notify, line: 'notify');
         if ($sent + $failed > 0) {
             $this->info("Notifications line: sent {$sent}, failed {$failed}.");
@@ -444,4 +449,6 @@ Artisan::command('whatsapp:check', function (Outbox $outbox, Gateway $gateway, S
 Schedule::command('tenants:each', ['whatsapp:reminders', '--timeout=240'])->everyMinute()->withoutOverlapping(5);
 Schedule::command('tenants:each', ['whatsapp:scan', '--timeout=540'])->everyFifteenMinutes()->withoutOverlapping(10);
 // In the background so the pauses between messages never hold up the other scheduled tasks.
-Schedule::command('tenants:each', ['whatsapp:dispatch', '--timeout=480'])->everyMinute()->withoutOverlapping(10)->runInBackground();
+// One run per phone, each with its own lock: the subscribers' phone never waits for the commands' phone.
+Schedule::command('tenants:each', ['whatsapp:dispatch --line=main', '--timeout=480'])->everyMinute()->withoutOverlapping(10)->runInBackground();
+Schedule::command('tenants:each', ['whatsapp:dispatch --line=notify', '--timeout=480'])->everyMinute()->withoutOverlapping(10)->runInBackground();
