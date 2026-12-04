@@ -135,16 +135,32 @@ Artisan::command('platform:install', function (PlatformInstaller $installer) {
 
 // Runs a command once per client, each in its own process on its own database (TENANT=slug), side
 // by side so one client's pauses never hold up another. Before the platform exists: just client 1.
-Artisan::command('tenants:each {task : The command and its options, quoted}', function (TenantManager $tenants) {
+Artisan::command('tenants:each {task : The command and its options, quoted} {--timeout=0 : Seconds before a client\'s run is stopped (0 = no limit)}', function (TenantManager $tenants) {
+    $timeout = max(0, (int) $this->option('timeout'));
     $task = preg_split('/\s+/', trim($this->argument('task')));
     // Before the platform database exists there is only client 1: one run, no TENANT.
     $slugs = $tenants->runnableSlugs() ?? [null];
-    $results = Process::pool(function (Pool $pool) use ($slugs, $task) {
+    $pool = Process::pool(function (Pool $pool) use ($slugs, $task) {
         foreach ($slugs as $slug) {
             $pool->as($slug ?? 'main')->path(base_path())->env($slug === null ? [] : ['TENANT' => $slug])->forever()
                 ->command([Php::binary(), 'artisan', ...$task, '--no-interaction']);
         }
-    })->start()->wait();
+    })->start();
+    // A client's run that hangs past the limit is stopped on its own (the others carry on), so it
+    // never holds the next scheduled runs back for ever.
+    if ($timeout > 0) {
+        $deadline = microtime(true) + $timeout;
+        while ($pool->running()->isNotEmpty() && microtime(true) < $deadline) {
+            usleep(200_000);
+        }
+        foreach ($pool as $slug => $process) {
+            if ($process->running()) {
+                $process->stop(5);
+                $this->error("[{$slug}] stopped after {$timeout}s");
+            }
+        }
+    }
+    $results = $pool->wait();
     $failed = 0;
     foreach ($results as $slug => $result) {
         $output = trim($result->output()."\n".$result->errorOutput());
@@ -318,6 +334,11 @@ Artisan::command('whatsapp:scan', function (Notifier $notifier, Inbox $inbox) {
 })->purpose('Queue the WhatsApp alerts for staff and the automatic messages for subscribers');
 
 Artisan::command('whatsapp:dispatch', function (Outbox $outbox, Gateway $gateway, Settings $settings, Notifier $notifier) {
+    // Never wait for ever on a row another process holds, nor on a stuck query.
+    if (DB::getDriverName() === 'pgsql') {
+        DB::statement("set lock_timeout = '20s'");
+        DB::statement("set statement_timeout = '60s'");
+    }
     // Note reminders are queued here, every minute, so they go out at the time chosen.
     $notifier->noteReminders();
     $notifier->activationReminders();
@@ -388,7 +409,39 @@ Artisan::command('custody:check', function (Settings $settings, TreasuryService 
     return 0;
 })->purpose('Show why the custody handover reminder did or did not go out (read only)');
 
-Schedule::command('tenants:each', ['whatsapp:reminders'])->everyMinute()->withoutOverlapping(5);
-Schedule::command('tenants:each', ['whatsapp:scan'])->everyFifteenMinutes()->withoutOverlapping(10);
+// Read only: why WhatsApp messages are or are not going out right now.
+Artisan::command('whatsapp:check', function (Outbox $outbox, Gateway $gateway, Settings $settings) {
+    $now = CarbonImmutable::now(config('app.timezone'));
+    $this->line('الوقت هسه (بغداد): '.$now->format('Y/m/d H:i'));
+    $this->line('طريقة الربط: '.$settings->get('whatsapp.driver'));
+    $lines = ['main' => $gateway];
+    if ($outbox->separateLines()) {
+        $lines['notify'] = WahaGateway::line('notify');
+    }
+    foreach ($lines as $name => $line) {
+        $state = $line instanceof WahaGateway ? $line->status()['status'] : 'meta';
+        $this->line("الهاتف {$name}: {$state}".($state === 'WORKING' || $state === 'meta' ? '' : ' ← مو متصل، الرسائل تنتظر'));
+    }
+    $this->line('رسائل المشتركين بالنهار من '.$settings->get('whatsapp.send_from_hour').' إلى '.$settings->get('whatsapp.send_until_hour')
+        .($outbox->duringDay(CarbonImmutable::now()) ? ' (هسه نهار)' : ' (هسه ليل: تنبيهات الموظفين بس)'));
+    $sentToday = WhatsappOutbox::where('status', 'sent')->where('sent_at', '>=', $now->startOfDay())->where('kind', 'not like', 'alert\\_%')->count();
+    $this->line('حد اليوم للمشتركين: '.$sentToday.' من '.$settings->get('whatsapp.daily_limit'));
+    $last = WhatsappOutbox::where('status', 'sent')->max('sent_at');
+    $this->line('آخر رسالة انرسلت: '.($last ? CarbonImmutable::parse($last)->setTimezone(config('app.timezone'))->format('Y/m/d H:i') : 'ولا وحدة'));
+    $this->line('بالانتظار:');
+    foreach (WhatsappOutbox::where('status', 'pending')->selectRaw('kind, count(*) as c, min(created_at) as oldest')->groupBy('kind')->get() as $r) {
+        $this->line("  {$r->kind}: {$r->c} (أقدم وحدة ".CarbonImmutable::parse($r->oldest)->setTimezone(config('app.timezone'))->format('m/d H:i').')');
+    }
+    $this->line('يُرسل الآن (محجوزة): '.WhatsappOutbox::where('status', 'sending')->count());
+    $this->line('آخر 5 فشلت:');
+    foreach (WhatsappOutbox::where('status', 'failed')->latest('id')->take(5)->get() as $m) {
+        $this->line("  {$m->kind} · ".$m->updated_at?->setTimezone(config('app.timezone'))->format('m/d H:i').' · '.mb_substr((string) $m->error, 0, 120));
+    }
+
+    return 0;
+})->purpose('Show why WhatsApp messages are or are not being sent (read only)');
+
+Schedule::command('tenants:each', ['whatsapp:reminders', '--timeout=240'])->everyMinute()->withoutOverlapping(5);
+Schedule::command('tenants:each', ['whatsapp:scan', '--timeout=540'])->everyFifteenMinutes()->withoutOverlapping(10);
 // In the background so the pauses between messages never hold up the other scheduled tasks.
-Schedule::command('tenants:each', ['whatsapp:dispatch'])->everyMinute()->withoutOverlapping(10)->runInBackground();
+Schedule::command('tenants:each', ['whatsapp:dispatch', '--timeout=480'])->everyMinute()->withoutOverlapping(10)->runInBackground();

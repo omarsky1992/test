@@ -20,6 +20,12 @@ use Illuminate\Support\Facades\URL;
  */
 class Outbox
 {
+    /** Longest a sending round runs; the rest waits for the next minute. */
+    public const ROUND_SECONDS = 240;
+
+    /** A message claimed this long ago and never finished is put back in the queue. */
+    public const STUCK_MINUTES = 15;
+
     public function __construct(private Settings $settings) {}
 
     /**
@@ -90,6 +96,10 @@ class Outbox
             return [0, 0];
         }
 
+        // A message left «sending» by a round that was cut off goes back to the queue.
+        $scope(WhatsappOutbox::where('status', 'sending'))->where('updated_at', '<', $now->subMinutes(self::STUCK_MINUTES))
+            ->update(['status' => 'pending']);
+
         // Waiting messages of a subscriber whose messages were stopped since are dropped, never sent.
         $scope(WhatsappOutbox::where('status', 'pending'))->whereIn('account_id', self::muted()->select('accounts.id'))
             ->where(fn ($q) => $q->where('kind', 'like', 'sub\\_%')->orWhere('kind', 'reminder'))->where('kind', '<>', 'sub_test')
@@ -104,6 +114,7 @@ class Outbox
         }
         [$sent, $failed] = [0, 0];
         [$min, $max] = config('whatsapp.send_delay');
+        $started = microtime(true);
         $messages = $query->limit($room)->get()
             // Subscriber messages beyond what is left of the day's cap wait for tomorrow.
             ->filter(function (WhatsappOutbox $m) use (&$capLeft) {
@@ -114,9 +125,19 @@ class Outbox
                 return $capLeft-- > 0;
             })->values();
         foreach ($messages as $i => $message) {
+            // A round never runs long: what is left waits for the next minute (so rounds never pile up).
+            if (microtime(true) - $started > self::ROUND_SECONDS) {
+                break;
+            }
             if ($i > 0 && $max > 0) {
                 sleep(random_int(max(0, $min), max($min, $max)));
             }
+            // Claimed before sending: a round running beside this one never sends the same message twice.
+            if (WhatsappOutbox::whereKey($message->id)->where('status', 'pending')->update(['status' => 'sending', 'updated_at' => now()]) !== 1) {
+                continue;
+            }
+            // The copy in hand knows it is claimed, so putting it back to «pending» after a failure is saved.
+            $message->setAttribute('status', 'sending')->syncOriginalAttribute('status');
             try {
                 $this->deliver($gateway, $message);
                 $message->update(['status' => 'sent', 'sent_at' => $now, 'attempts' => $message->attempts + 1, 'error' => null]);

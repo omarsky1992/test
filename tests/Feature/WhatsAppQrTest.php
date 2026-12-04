@@ -534,4 +534,30 @@ class WhatsAppQrTest extends TestCase
         $this->assertFalse((bool) $settings->get('subscriber_messages.debt'));
         $this->assertSame([12, 10], [$settings->get('alerts.hours_before'), $settings->get('whatsapp.send_from_hour')]);
     }
+
+    public function test_a_message_is_claimed_once_and_a_cut_off_send_goes_back_to_the_queue(): void
+    {
+        $outbox = app(Outbox::class);
+        $a = $outbox->queue('07702222222', 'تنبيه أول', 'alert_test', 'claim:1');
+        $b = $outbox->queue('07703333333', 'تنبيه ثاني', 'alert_test', 'claim:2');
+
+        // Another round already took «أول»: this round sends only «ثاني», never the same message twice.
+        $a->update(['status' => 'sending', 'updated_at' => now()]);
+        $fake = new FakeWhatsApp;
+        $this->assertSame([1, 0], $outbox->dispatch($fake));
+        $this->assertSame(['تنبيه ثاني'], array_column($fake->sent, 'text'));
+        $this->assertSame(['sending', 'sent'], [$a->fresh()->status, $b->fresh()->status]);
+
+        // A claim left behind by a round that was stopped returns to the queue after 15 minutes and goes out.
+        $this->travel(16)->minutes();
+        $this->assertSame([1, 0], $outbox->dispatch($fake));
+        $this->assertSame('sent', $a->fresh()->status);
+
+        // The check command tells the state without sending anything.
+        $outbox->queue('07704444444', 'ينتظر', 'sub_test', 'claim:3');
+        $this->artisan('whatsapp:check')->assertExitCode(0)
+            ->expectsOutputToContain('بالانتظار:')->expectsOutputToContain('sub_test: 1')
+            ->expectsOutputToContain('يُرسل الآن (محجوزة): 0');
+        $this->assertSame(2, WhatsappOutbox::where('status', 'sent')->count());
+    }
 }

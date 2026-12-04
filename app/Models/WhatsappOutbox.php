@@ -26,7 +26,7 @@ class WhatsappOutbox extends Model
         'sub_test' => 'اختبار: كما يستلمها المشترك',
     ];
 
-    public const STATUSES = ['pending' => 'بالانتظار', 'sent' => 'أُرسلت', 'failed' => 'فشلت', 'skipped' => 'أُلغيت'];
+    public const STATUSES = ['pending' => 'بالانتظار', 'sending' => 'يُرسل الآن', 'sent' => 'أُرسلت', 'failed' => 'فشلت', 'skipped' => 'أُلغيت'];
 
     protected function casts(): array
     {
