@@ -14,7 +14,13 @@ final class MapLinks
         'google' => 'خرائط Google',
         'waze' => 'Waze',
         'apple' => 'خرائط Apple (آيفون)',
+        'darbuna' => 'دربونة (ينسخ الإحداثيات ويفتحه)',
     ];
+
+    /** Darbuna (iq.darbuna.app) has no published location link: it is opened on Android with the location as
+     *  a map link, and when it does not take it, its store page (with «فتح») opens; the coordinates are copied
+     *  first, to paste in its search. */
+    public const DARBUNA_PACKAGE = 'iq.darbuna.app';
 
     /** @return array<string, string> app => url */
     public static function for(float|string $lat, float|string $lng): array
@@ -26,7 +32,21 @@ final class MapLinks
             'google' => "https://www.google.com/maps/dir/?api=1&destination={$ll}",
             'waze' => "https://waze.com/ul?ll={$ll}&navigate=yes",
             'apple' => "https://maps.apple.com/?daddr={$ll}",
+            'darbuna' => 'intent://www.google.com/maps/dir/?api=1&destination='.$ll.'#Intent;scheme=https;package='.self::DARBUNA_PACKAGE
+                .';S.browser_fallback_url='.rawurlencode('https://play.google.com/store/apps/details?id='.self::DARBUNA_PACKAGE).';end',
         ];
+    }
+
+    /** «33.3128000,44.3615000»: what is copied or shared to paste in any map app. */
+    public static function coordinates(float|string $lat, float|string $lng): string
+    {
+        return number_format((float) $lat, 7, '.', '').','.number_format((float) $lng, 7, '.', '');
+    }
+
+    /** JavaScript that copies the coordinates (before opening an app that may not take the location). */
+    public static function copyJs(string $coordinates): string
+    {
+        return 'try{navigator.clipboard&&navigator.clipboard.writeText('.json_encode($coordinates).')}catch(e){}';
     }
 
     /** «33.31,44.36» (the GPS the company site gives an account) → [lat, lng], or null. */
@@ -39,6 +59,6 @@ final class MapLinks
     /** A «geo:» link is handed to the phone in the same tab; web links open in a new one. */
     public static function newTab(string $app): bool
     {
-        return $app !== 'choose';
+        return ! in_array($app, ['choose', 'darbuna'], true);
     }
 }

@@ -5,7 +5,7 @@
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
         <a href="{{ $backUrl }}" style="{{ $btn }};background:var(--subs-surface);border-color:var(--subs-border);color:var(--subs-text)">→ صفحة المشترك</a>
         @if ($saved && $canDirections)
-            @include('filament.interface.map-links', ['links' => $location->mapLinks(), 'btn' => $btn])
+            @include('filament.interface.map-links', ['links' => $location->mapLinks(), 'coordinates' => $location->coordinates(), 'btn' => $btn])
         @endif
         @if ($mode === 'view' && $canEdit)
             <button type="button" wire:click="edit" style="{{ $btn }};background:var(--primary-600);color:white">{{ $saved ? '✏️ تعديل / استبدال الموقع' : '📍 إضافة موقع' }}</button>

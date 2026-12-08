@@ -96,9 +96,16 @@ class ViewSubscriber extends ViewRecord
         };
         $actions = [];
         foreach (MapLinks::APPS as $app => $label) {
-            $actions[] = Action::make("directions_{$app}")->label($label)
+            $action = Action::make("directions_{$app}")->label($label)
                 ->url(fn () => ($p = $point()) ? MapLinks::for(...$p)[$app] : null, shouldOpenInNewTab: MapLinks::newTab($app));
+            // Darbuna takes no location link: the coordinates are copied first, to paste in its search.
+            $actions[] = $app === 'darbuna'
+                ? $action->extraAttributes(fn () => ($p = $point()) ? ['onclick' => MapLinks::copyJs(MapLinks::coordinates(...$p))] : [])
+                : $action;
         }
+        $actions[] = Action::make('directions_copy')->label('📋 نسخ الإحداثيات')
+            ->alpineClickHandler(fn () => ($p = $point()) ? MapLinks::copyJs(MapLinks::coordinates(...$p))
+                ."; new FilamentNotification().title('نُسخت الإحداثيات: ".MapLinks::coordinates(...$p)."').success().send()" : '');
 
         return ActionGroup::make($actions)->label('الاتجاه')->icon(Heroicon::OutlinedMapPin)->color('success')->button()
             ->visible(fn () => auth()->user()->can('locations.directions') && $point() !== null);

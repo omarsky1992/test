@@ -115,7 +115,10 @@ class SubscriberTimelineTest extends TestCase
             ->assertActionHasUrl('directions_choose', 'geo:33.3128000,44.3615000?q=33.3128000,44.3615000')
             ->assertActionHasUrl('directions_google', 'https://www.google.com/maps/dir/?api=1&destination=33.3128000,44.3615000')
             ->assertActionHasUrl('directions_waze', 'https://waze.com/ul?ll=33.3128000,44.3615000&navigate=yes')
-            ->assertActionHasUrl('directions_apple', 'https://maps.apple.com/?daddr=33.3128000,44.3615000');
+            ->assertActionHasUrl('directions_apple', 'https://maps.apple.com/?daddr=33.3128000,44.3615000')
+            // Darbuna takes no location link: opened on Android (else its store page), the coordinates copied first.
+            ->assertActionHasUrl('directions_darbuna', 'intent://www.google.com/maps/dir/?api=1&destination=33.3128000,44.3615000#Intent;scheme=https;package=iq.darbuna.app;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Diq.darbuna.app;end')
+            ->assertActionVisible('directions_copy');
 
         // Without a saved location, the GPS the company site gave the account.
         $company = $this->account('موقع الشركة');
@@ -126,7 +129,8 @@ class SubscriberTimelineTest extends TestCase
         // The location summary on his page offers the same choice.
         $this->get(SubscriberResource::getUrl('view', ['record' => $saved->subscriber_id]))->assertOk()
             ->assertSee('فتح الاتجاهات')->assertSee('اختيار التطبيق')->assertSee('geo:33.3128000,44.3615000', false)
-            ->assertSee('https://waze.com/ul?ll=33.3128000,44.3615000&amp;navigate=yes', false);
+            ->assertSee('https://waze.com/ul?ll=33.3128000,44.3615000&amp;navigate=yes', false)
+            ->assertSee('دربونة')->assertSee('package=iq.darbuna.app', false)->assertSee('مشاركة الموقع')->assertSee('نسخ الإحداثيات');
     }
 
     public function test_every_page_but_the_home_pages_has_a_back_button(): void
