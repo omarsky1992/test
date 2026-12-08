@@ -130,7 +130,7 @@ class SubscriberTimelineTest extends TestCase
         $this->get(SubscriberResource::getUrl('view', ['record' => $saved->subscriber_id]))->assertOk()
             ->assertSee('فتح الاتجاهات')->assertSee('اختيار التطبيق')->assertSee('geo:33.3128000,44.3615000', false)
             ->assertSee('https://waze.com/ul?ll=33.3128000,44.3615000&amp;navigate=yes', false)
-            ->assertSee('دربونة')->assertSee('package=iq.darbuna.app', false)->assertSee('مشاركة الموقع')->assertSee('نسخ الإحداثيات');
+            ->assertSee('دربونة')->assertSee('package=iq.darbuna.app', false)->assertSee('apps.apple.com/iq/app/id6823260015', false)->assertSee('مشاركة الموقع')->assertSee('نسخ الإحداثيات');
     }
 
     public function test_every_page_but_the_home_pages_has_a_back_button(): void

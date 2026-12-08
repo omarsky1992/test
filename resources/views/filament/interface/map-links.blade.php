@@ -9,7 +9,7 @@
         @endphp
         @foreach (\App\Support\MapLinks::APPS as $app => $label)
             <a href="{{ $links[$app] }}" @if (\App\Support\MapLinks::newTab($app)) target="_blank" rel="noopener" @endif data-app="{{ $app }}"
-                @if ($app === 'darbuna' && $coords) onclick="{{ \App\Support\MapLinks::copyJs($coords) }}" @endif
+                @if ($app === 'darbuna' && $coords) onclick="{{ \App\Support\MapLinks::darbunaJs($coords) }}" @endif
                 style="{{ $item }}">{{ $label }}</a>
         @endforeach
         @if ($coords)

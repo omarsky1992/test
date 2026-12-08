@@ -100,7 +100,7 @@ class ViewSubscriber extends ViewRecord
                 ->url(fn () => ($p = $point()) ? MapLinks::for(...$p)[$app] : null, shouldOpenInNewTab: MapLinks::newTab($app));
             // Darbuna takes no location link: the coordinates are copied first, to paste in its search.
             $actions[] = $app === 'darbuna'
-                ? $action->extraAttributes(fn () => ($p = $point()) ? ['onclick' => MapLinks::copyJs(MapLinks::coordinates(...$p))] : [])
+                ? $action->extraAttributes(fn () => ($p = $point()) ? ['onclick' => MapLinks::darbunaJs(MapLinks::coordinates(...$p))] : [])
                 : $action;
         }
         $actions[] = Action::make('directions_copy')->label('📋 نسخ الإحداثيات')

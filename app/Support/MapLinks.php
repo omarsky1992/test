@@ -14,13 +14,16 @@ final class MapLinks
         'google' => 'خرائط Google',
         'waze' => 'Waze',
         'apple' => 'خرائط Apple (آيفون)',
-        'darbuna' => 'دربونة (ينسخ الإحداثيات ويفتحه)',
+        'darbuna' => 'دربونة (ينسخ الإحداثيات ← «فتح» ← الصقها بالبحث)',
     ];
 
     /** Darbuna (iq.darbuna.app) has no published location link: it is opened on Android with the location as
      *  a map link, and when it does not take it, its store page (with «فتح») opens; the coordinates are copied
      *  first, to paste in its search. */
     public const DARBUNA_PACKAGE = 'iq.darbuna.app';
+
+    /** Darbuna on the App Store (an iPhone cannot open the Android link). */
+    public const DARBUNA_IOS = 'https://apps.apple.com/iq/app/id6823260015';
 
     /** @return array<string, string> app => url */
     public static function for(float|string $lat, float|string $lng): array
@@ -47,6 +50,18 @@ final class MapLinks
     public static function copyJs(string $coordinates): string
     {
         return 'try{navigator.clipboard&&navigator.clipboard.writeText('.json_encode($coordinates).')}catch(e){}';
+    }
+
+    /**
+     * Darbuna takes no location from a web page (no link, no geo:, not in the share sheet): the coordinates are
+     * copied and the employee told to paste them in its search; Android opens it through its store page
+     * («فتح»), an iPhone its App Store page.
+     */
+    public static function darbunaJs(string $coordinates): string
+    {
+        return self::copyJs($coordinates)
+            .';alert('.json_encode("نُسخت الإحداثيات: {$coordinates}\nاضغط «فتح» بصفحة دربونة، والصقها بالبحث.").')'
+            .';if(/iPhone|iPad|iPod/i.test(navigator.userAgent)){window.location.href='.json_encode(self::DARBUNA_IOS, JSON_UNESCAPED_SLASHES).';return false;}';
     }
 
     /** «33.31,44.36» (the GPS the company site gives an account) → [lat, lng], or null. */
