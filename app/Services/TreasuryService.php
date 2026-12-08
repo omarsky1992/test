@@ -24,6 +24,7 @@ use App\Models\LedgerEntry;
 use App\Models\MoneyAccount;
 use App\Models\MoneyAccountReset;
 use App\Models\SettlementDistribution;
+use App\Support\Arabic;
 use App\WhatsApp\Notifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -81,7 +82,7 @@ class TreasuryService
      *
      * @return array{opening: int, rows: Collection<int, array>, total_in: int, total_out: int, closing: int, current: int, truncated: bool}
      */
-    public function statement(MoneyAccount $moneyAccount, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null, int $limit = 3000): array
+    public function statement(MoneyAccount $moneyAccount, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null, int $limit = 3000, ?string $search = null): array
     {
         $ledgerId = $moneyAccount->ledger_account_id;
         $opening = $from
@@ -92,10 +93,11 @@ class TreasuryService
             ->join('financial_transactions as t', 't.id', '=', 'ledger_entries.txn_id')
             ->leftJoin('users as u', 'u.id', '=', 't.created_by')
             ->leftJoin('subscribers as s', 's.id', '=', 'ledger_entries.subscriber_id')
+            ->leftJoin('accounts as a', 'a.id', '=', 'ledger_entries.account_id')
             ->where('ledger_entries.ledger_account_id', $ledgerId)
             ->when($from, fn ($q) => $q->where('ledger_entries.occurred_at', '>=', $from->startOfDay()))
             ->when($to, fn ($q) => $q->where('ledger_entries.occurred_at', '<=', $to->endOfDay()))
-            ->select('ledger_entries.id', 'ledger_entries.debit', 'ledger_entries.credit', 'ledger_entries.occurred_at', 't.txn_type', 't.memo', 'u.name as by_name', 's.full_name as subscriber_name')
+            ->select('ledger_entries.id', 'ledger_entries.debit', 'ledger_entries.credit', 'ledger_entries.occurred_at', 't.txn_type', 't.memo', 'u.name as by_name', 's.id as subscriber_id', 's.full_name as subscriber_name', 'a.username as device')
             ->orderBy('ledger_entries.occurred_at')->orderBy('ledger_entries.id')
             ->limit($limit + 1)->get();
         $truncated = $entries->count() > $limit;
@@ -110,6 +112,10 @@ class TreasuryService
                 'at' => CarbonImmutable::parse($e->occurred_at),
                 'label' => $e->txn_type === 'fund_transfer' ? ($in > 0 ? 'تحويل وارد' : 'تحويل صادر') : (self::TXN_LABELS[$e->txn_type] ?? $e->txn_type),
                 'details' => trim(($e->memo ?? '').($e->subscriber_name ? " – {$e->subscriber_name}" : '')),
+                'memo' => (string) ($e->memo ?? ''),
+                'subscriber_id' => $e->subscriber_id,
+                'subscriber' => $e->subscriber_name,
+                'device' => $e->device,
                 'in' => $in,
                 'out' => $out,
                 'balance' => $balance,
@@ -117,8 +123,22 @@ class TreasuryService
             ];
         });
 
+        // A search (subscriber, device, receipt or text) keeps each row's real running balance and totals the matches.
+        $search = trim((string) $search);
+        $matches = $search === '' ? null : $rows->filter(function (array $r) use ($search) {
+            foreach ([$r['subscriber'], $r['device'], $r['memo'], $r['by']] as $field) {
+                if ($field !== null && mb_stripos(Arabic::normalize((string) $field), Arabic::normalize($search)) !== false) {
+                    return true;
+                }
+            }
+
+            return false;
+        })->values();
+
         return [
             'opening' => $opening,
+            'search' => $search === '' ? null : ['rows' => $matches, 'in' => (int) $matches->sum('in'), 'out' => (int) $matches->sum('out'),
+                'subscribers' => $matches->pluck('subscriber_id')->filter()->unique()->count()],
             'rows' => $rows,
             'total_in' => (int) $rows->sum('in'),
             'total_out' => (int) $rows->sum('out'),

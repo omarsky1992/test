@@ -22,6 +22,9 @@
             <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">إلى
                 <x-filament::input.wrapper><x-filament::input type="date" wire:model.live="to" /></x-filament::input.wrapper>
             </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;flex:1;min-width:200px">بحث (المشترك، الجهاز، رقم السند)
+                <x-filament::input.wrapper><x-filament::input type="search" wire:model.live.debounce.400ms="q" placeholder="مثلاً: علي حسين أو R-2026-000123" /></x-filament::input.wrapper>
+            </label>
             <x-filament::button color="gray" icon="heroicon-o-printer" onclick="window.print()">طباعة</x-filament::button>
         </div>
     </x-filament::section>
@@ -46,6 +49,18 @@
             @endforeach
         </div>
 
+        @php
+            $found = $statement['search'];
+        @endphp
+        @if ($found)
+            <x-filament::section>
+                <div style="font-size:14px">نتيجة البحث «{{ $q }}»: <b>{{ number_format($found['rows']->count()) }}</b> حركة
+                    · <b>{{ number_format($found['subscribers']) }}</b> مشترك
+                    · داخل <b style="color:var(--subs-green)">{{ Money::format($found['in']) }}</b>
+                    · خارج <b style="color:var(--subs-red)">{{ Money::format($found['out']) }}</b></div>
+            </x-filament::section>
+        @endif
+
         <x-filament::section heading="الحركات">
             @if ($statement['rows']->isEmpty())
                 <p style="color:var(--subs-muted);font-size:14px">لا توجد حركات في هذه الفترة.</p>
@@ -56,19 +71,33 @@
                 <div style="overflow-x:auto">
                     <table style="width:100%;font-size:13.5px;border-collapse:collapse;min-width:820px">
                         <thead><tr>
-                            <th style="{{ $th }}">التاريخ والوقت</th><th style="{{ $th }}">النوع</th><th style="{{ $th }}">المصدر والتفاصيل</th>
+                            <th style="{{ $th }}">التاريخ والوقت</th><th style="{{ $th }}">النوع</th><th style="{{ $th }}">المشترك</th><th style="{{ $th }}">التفاصيل</th>
                             <th style="{{ $th }}">داخل</th><th style="{{ $th }}">خارج</th><th style="{{ $th }}">الرصيد الناتج</th><th style="{{ $th }}">المستخدم</th>
                         </tr></thead>
                         <tbody>
+                            @if (! $found)
                             <tr>
-                                <td style="{{ $td }}" colspan="5"><b>الرصيد السابق</b></td>
+                                <td style="{{ $td }}" colspan="6"><b>الرصيد السابق</b></td>
                                 <td style="{{ $td }};font-weight:700" dir="ltr">{{ number_format($statement['opening']) }}</td><td style="{{ $td }}"></td>
                             </tr>
-                            @foreach ($statement['rows'] as $r)
+                            @endif
+                            @foreach ($found ? $found['rows'] : $statement['rows'] as $r)
                                 <tr>
                                     <td style="{{ $td }}" dir="ltr">{{ $r['at']->format('Y/m/d H:i') }}</td>
                                     <td style="{{ $td }};white-space:nowrap">{{ $r['label'] }}</td>
-                                    <td style="{{ $td }}">{{ $r['details'] }}</td>
+                                    <td style="{{ $td }};white-space:nowrap">
+                                        @if ($r['subscriber'])
+                                            @if (auth()->user()->can('subscribers.view'))
+                                                <a href="{{ \App\Filament\Resources\Subscribers\SubscriberResource::getUrl('view', ['record' => $r['subscriber_id']]) }}" style="font-weight:600;color:var(--primary-600)">{{ $r['subscriber'] }}</a>
+                                            @else
+                                                <b>{{ $r['subscriber'] }}</b>
+                                            @endif
+                                            @if ($r['device'])<div style="font-size:12px;color:var(--subs-muted)" dir="ltr">{{ $r['device'] }}</div>@endif
+                                        @else
+                                            <span style="color:var(--subs-muted)">—</span>
+                                        @endif
+                                    </td>
+                                    <td style="{{ $td }}">{{ $r['memo'] }}</td>
                                     <td style="{{ $td }};font-weight:600;color:var(--subs-green)" dir="ltr">{{ $n($r['in']) }}</td>
                                     <td style="{{ $td }};font-weight:600;color:var(--subs-red)" dir="ltr">{{ $n($r['out']) }}</td>
                                     <td style="{{ $td }};font-weight:700" dir="ltr">{{ number_format($r['balance']) }}</td>

@@ -40,6 +40,10 @@ class MoneyAccountStatement extends Page
     #[Url]
     public string $to = '';
 
+    /** Subscriber, device, receipt number or any text: only the matching movements are listed. */
+    #[Url]
+    public string $q = '';
+
     public static function canAccess(): bool
     {
         return auth()->user()->can('money_accounts.manage') || auth()->user()->can('cards.view');
@@ -68,7 +72,7 @@ class MoneyAccountStatement extends Page
         return [
             'boxes' => $boxes->mapWithKeys(fn (MoneyAccount $m) => [$m->id => "{$m->name} ({$m->kind->getLabel()})"]),
             'account' => $box,
-            'statement' => $box ? app(TreasuryService::class)->statement($box, $from, $to) : null,
+            'statement' => $box ? app(TreasuryService::class)->statement($box, $from, $to, search: $this->q) : null,
             'periodLabel' => $from || $to ? ($from?->format('Y/m/d') ?? 'البداية').' – '.($to?->format('Y/m/d') ?? 'اليوم') : 'منذ البداية',
         ];
     }

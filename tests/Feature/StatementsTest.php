@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\MoneyAccountKind;
 use App\Enums\PaymentType;
 use App\Filament\Pages\EmployeeStatement;
 use App\Filament\Pages\MoneyAccountStatement;
+use App\Filament\Resources\Subscribers\SubscriberResource;
 use App\Models\ExpenseCategory;
 use App\Models\PaymentMethodType;
 use App\Models\User;
@@ -84,5 +86,28 @@ class StatementsTest extends TestCase
         $this->actingAs($employee);
 
         $this->get(MoneyAccountStatement::getUrl())->assertForbidden();
+    }
+
+    public function test_a_card_statement_lists_each_subscriber_and_can_be_searched(): void
+    {
+        $card = app(TreasuryService::class)->createMoneyAccount($this->admin->branch_id, MoneyAccountKind::Electronic, 'سوبر كي');
+        $ali = $this->account('علي حسين', 'DEV-ALI');
+        $zainab = $this->account('زينب كاظم', 'DEV-ZAINAB');
+        $p1 = app(PaymentService::class)->record($ali, 25000, moneyAccount: $card, type: PaymentType::Activation);
+        app(PaymentService::class)->record($zainab, 35000, moneyAccount: $card, type: PaymentType::Activation);
+        app(PaymentService::class)->record($ali, 10000, moneyAccount: $card, type: PaymentType::Activation);
+
+        // Every receipt on the card with its subscriber (linked to his page) and device, and the running balance.
+        Livewire::test(MoneyAccountStatement::class, ['box' => (string) $card->id, 'from' => ''])
+            ->assertOk()->assertSee('المشترك')->assertSee('علي حسين')->assertSee('زينب كاظم')->assertSee('DEV-ZAINAB')
+            ->assertSee(SubscriberResource::getUrl('view', ['record' => $ali->subscriber_id]))
+            ->assertSee('70,000');
+
+        // Searching a name lists only his receipts and totals them; a device name or a receipt number works too.
+        Livewire::test(MoneyAccountStatement::class, ['box' => (string) $card->id, 'from' => '', 'q' => 'علي'])
+            ->assertSee('نتيجة البحث «علي»')->assertSee('35,000')->assertSee('DEV-ALI')->assertDontSee('DEV-ZAINAB');
+        $statement = app(TreasuryService::class)->statement($card, search: 'dev-zainab');
+        $this->assertSame([1, 35000, 1], [$statement['search']['rows']->count(), $statement['search']['in'], $statement['search']['subscribers']]);
+        $this->assertSame(1, app(TreasuryService::class)->statement($card, search: $p1->receipt_number)['search']['rows']->count());
     }
 }

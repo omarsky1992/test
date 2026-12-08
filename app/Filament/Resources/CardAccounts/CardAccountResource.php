@@ -96,7 +96,7 @@ class CardAccountResource extends Resource
                 ]),
             ])
             ->recordActions([
-                Action::make('statement')->label('سجل الحركات')->icon(Heroicon::OutlinedDocumentText)->color('gray')
+                Action::make('statement')->label('كشف الحساب')->icon(Heroicon::OutlinedDocumentText)->color('gray')
                     ->url(fn (MoneyAccount $r, $livewire) => MoneyAccountStatement::getUrl(array_filter([
                         'box' => $r->id, 'from' => self::period($livewire)[0]?->toDateString(), 'to' => self::period($livewire)[1]?->toDateString(),
                     ]))),
