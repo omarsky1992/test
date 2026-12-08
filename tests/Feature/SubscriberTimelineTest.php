@@ -105,19 +105,28 @@ class SubscriberTimelineTest extends TestCase
     {
         $none = $this->account('بدون موقع');
         Livewire::test(ViewSubscriber::class, ['record' => $none->subscriber_id])
-            ->assertActionHidden('directions');
+            ->assertActionHidden('directions_google')->assertActionHidden('directions_choose');
 
+        // The employee picks the map app: the phone's own chooser (Waze, Darbuna…), Google Maps, Waze or Apple Maps.
         $saved = $this->account('موقع محفوظ');
         app(LocationService::class)->save($saved->subscriber, 33.3128, 44.3615, 5, 'gps');
         Livewire::test(ViewSubscriber::class, ['record' => $saved->subscriber_id])
-            ->assertActionVisible('directions')
-            ->assertActionHasUrl('directions', 'https://www.google.com/maps/dir/?api=1&destination=33.3128000,44.3615000');
+            ->assertActionVisible('directions_choose')
+            ->assertActionHasUrl('directions_choose', 'geo:33.3128000,44.3615000?q=33.3128000,44.3615000')
+            ->assertActionHasUrl('directions_google', 'https://www.google.com/maps/dir/?api=1&destination=33.3128000,44.3615000')
+            ->assertActionHasUrl('directions_waze', 'https://waze.com/ul?ll=33.3128000,44.3615000&navigate=yes')
+            ->assertActionHasUrl('directions_apple', 'https://maps.apple.com/?daddr=33.3128000,44.3615000');
 
         // Without a saved location, the GPS the company site gave the account.
         $company = $this->account('موقع الشركة');
         $company->update(['gps' => '33.31,44.36']);
         Livewire::test(ViewSubscriber::class, ['record' => $company->subscriber_id])
-            ->assertActionHasUrl('directions', 'https://www.google.com/maps/dir/?api=1&destination=33.31,44.36');
+            ->assertActionHasUrl('directions_waze', 'https://waze.com/ul?ll=33.3100000,44.3600000&navigate=yes');
+
+        // The location summary on his page offers the same choice.
+        $this->get(SubscriberResource::getUrl('view', ['record' => $saved->subscriber_id]))->assertOk()
+            ->assertSee('فتح الاتجاهات')->assertSee('اختيار التطبيق')->assertSee('geo:33.3128000,44.3615000', false)
+            ->assertSee('https://waze.com/ul?ll=33.3128000,44.3615000&amp;navigate=yes', false);
     }
 
     public function test_every_page_but_the_home_pages_has_a_back_button(): void

@@ -10,6 +10,7 @@ use App\Filament\Resources\Debts\DebtResource;
 use App\Filament\Resources\Subscribers\SubscriberResource;
 use App\Services\SubscriberService;
 use App\Support\Arabic;
+use App\Support\MapLinks;
 use App\Support\SubscriberFlags;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -80,25 +81,27 @@ class ViewSubscriber extends ViewRecord
     }
 
     /**
-     * «الاتجاه»: Google Maps directions to the house, only when its location is saved (the location page,
-     * else the GPS the company site gave the account); nothing otherwise.
+     * «الاتجاه»: directions to the house in the map app the employee picks (\App\Support\MapLinks), only when
+     * its location is saved (the location page, else the GPS the company site gave the account).
      */
-    private function directionsAction(): Action
+    private function directionsAction(): ActionGroup
     {
-        $url = function (): ?string {
+        $point = function (): ?array {
             $location = $this->getRecord()->location;
             if ($location?->hasCoordinates()) {
-                return $location->directionsUrl();
+                return [$location->latitude, $location->longitude];
             }
-            $gps = $this->getRecord()->accounts()->whereNotNull('gps')->orderBy('id')->value('gps');
 
-            return $gps && preg_match('/^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/', $gps, $m)
-                ? 'https://www.google.com/maps/dir/?api=1&destination='.$m[1].','.$m[2] : null;
+            return MapLinks::parse($this->getRecord()->accounts()->whereNotNull('gps')->orderBy('id')->value('gps'));
         };
+        $actions = [];
+        foreach (MapLinks::APPS as $app => $label) {
+            $actions[] = Action::make("directions_{$app}")->label($label)
+                ->url(fn () => ($p = $point()) ? MapLinks::for(...$p)[$app] : null, shouldOpenInNewTab: MapLinks::newTab($app));
+        }
 
-        return Action::make('directions')->label('الاتجاه')->icon(Heroicon::OutlinedMapPin)->color('success')
-            ->visible(fn () => auth()->user()->can('locations.directions') && $url() !== null)
-            ->url(fn () => $url(), shouldOpenInNewTab: true);
+        return ActionGroup::make($actions)->label('الاتجاه')->icon(Heroicon::OutlinedMapPin)->color('success')->button()
+            ->visible(fn () => auth()->user()->can('locations.directions') && $point() !== null);
     }
 
     protected function getHeaderActions(): array

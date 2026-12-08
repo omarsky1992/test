@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MapLinks;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,7 +35,13 @@ class SubscriberLocation extends Model
     /** Google Maps directions from wherever the employee is to the saved house. */
     public function directionsUrl(): string
     {
-        return 'https://www.google.com/maps/dir/?api=1&destination='.$this->coordinates();
+        return $this->mapLinks()['google'];
+    }
+
+    /** @return array<string, string> directions in each map app (\App\Support\MapLinks). */
+    public function mapLinks(): array
+    {
+        return MapLinks::for($this->latitude, $this->longitude);
     }
 
     public function subscriber(): BelongsTo

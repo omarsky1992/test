@@ -14,7 +14,7 @@
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
                 <a href="{{ $page('view') }}" style="{{ $btn }};background:var(--primary-600);color:white">🗺️ عرض الموقع</a>
                 @can('locations.directions')
-                    <a href="{{ $location->directionsUrl() }}" target="_blank" rel="noopener" style="{{ $btn }};background:rgb(22 163 74);color:white">🧭 فتح الاتجاهات</a>
+                    @include('filament.interface.map-links', ['links' => $location->mapLinks(), 'btn' => $btn])
                 @endcan
                 @can('locations.update')
                     <a href="{{ $page('edit') }}" style="{{ $btn }};border:1px solid var(--subs-border);color:var(--subs-text)">✏️ تعديل</a>
