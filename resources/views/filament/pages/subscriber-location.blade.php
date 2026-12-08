@@ -19,7 +19,7 @@
         <x-filament::section>
             <x-slot name="heading">{{ $mode === 'edit' ? ($saved ? 'تعديل موقع البيت' : 'إضافة موقع البيت') : 'موقع البيت' }}</x-slot>
             @if ($location?->hasCoordinates() && $canSee)
-                <x-slot name="description">آخر تحديث {{ $location->saved_at?->setTimezone(config('app.timezone'))->format('Y/m/d H:i') }} بواسطة {{ $location->saver?->name ?? '—' }}@if ($location->accuracy_m) · دقة GPS نحو {{ $location->accuracy_m }} م@endif · {{ $location->source === 'gps' ? 'من GPS' : 'من الخريطة' }}</x-slot>
+                <x-slot name="description">آخر تحديث {{ $location->saved_at?->setTimezone(config('app.timezone'))->format('Y/m/d H:i') }} بواسطة {{ $location->saver?->name ?? '—' }}@if ($location->accuracy_m) · دقة GPS نحو {{ $location->accuracy_m }} م@endif · {{ ['gps' => 'من GPS', 'coords' => 'من الإحداثيات'][$location->source] ?? 'من الخريطة' }}</x-slot>
             @endif
 
             {{-- The map: managed by Alpine and Leaflet (served from this server), never re-rendered by Livewire. --}}
@@ -38,6 +38,14 @@
                         <span x-text="saving ? 'جارٍ الحفظ…' : '💾 حفظ الموقع'"></span>
                     </button>
                     <button type="button" x-on:click="$wire.cancelEdit()" style="{{ $btn }};background:var(--subs-surface);border-color:var(--subs-border);color:var(--subs-text)">إلغاء</button>
+                </div>
+                {{-- Latitude and longitude typed or pasted (also a Google Maps link): shown on the map, then saved like any point. --}}
+                <div x-show="mode === 'edit'" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;align-items:center">
+                    <input type="text" x-model="coordsText" x-on:keydown.enter.prevent="useCoords()" dir="ltr" data-test="coords"
+                        placeholder="33.312805, 44.361488  أو رابط خرائط Google"
+                        style="flex:1;min-width:220px;padding:8px 10px;border-radius:10px;border:1px solid var(--subs-border);background:var(--subs-surface);color:var(--subs-text);font-size:14px">
+                    <button type="button" x-on:click="useCoords()" data-test="use-coords"
+                        style="{{ $btn }};background:rgb(124 58 237);color:white">📌 حدّد على الخريطة</button>
                 </div>
                 <div x-show="message" x-text="message" data-test="message"
                     x-bind:style="'margin-bottom:8px;padding:8px 10px;border-radius:10px;font-size:13.5px;' + (messageKind === 'error' ? 'background:var(--tr-bg);color:var(--subs-red)' : 'background:var(--tt-bg);color:var(--subs-text)')"></div>

@@ -484,4 +484,17 @@ class PermissionsTransfersStockLocationsTest extends TestCase
 
         $this->assertSame($before, [$this->balanceOf(Ledger::AR_PRIMARY), $this->balanceOf(Ledger::AR_SECONDARY), Debt::pluck('balance', 'id')->all()]);
     }
+
+    public function test_a_house_location_can_be_typed_as_latitude_and_longitude(): void
+    {
+        $account = $this->account('موقع بالإحداثيات');
+        $page = Livewire::test(SubscriberLocationPage::class, ['subscriber' => $account->subscriber_id, 'mode' => 'edit'])
+            ->assertSee('حدّد على الخريطة')->assertSee('أو رابط خرائط Google');
+
+        // The map turns the typed numbers (or a pasted Google Maps link) into a point, then saves it as «coords».
+        $page->call('saveLocation', 33.312805, 44.361488, null, 'coords', false)->assertNotified('حُفظ موقع البيت');
+        $location = SubscriberLocation::where('subscriber_id', $account->subscriber_id)->sole();
+        $this->assertSame([33.312805, 44.361488, 'coords'], [(float) $location->latitude, (float) $location->longitude, $location->source]);
+        Livewire::test(SubscriberLocationPage::class, ['subscriber' => $account->subscriber_id])->assertSee('من الإحداثيات');
+    }
 }

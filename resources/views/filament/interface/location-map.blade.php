@@ -14,6 +14,7 @@
                 saved: config.saved, mode: config.mode, canEdit: config.canEdit,
                 map: null, marker: null, circle: null, point: null,
                 locating: false, saving: false, message: '', messageKind: 'info',
+                coordsText: '',
 
                 init() {
                     if (this.mode === 'edit' || this.saved) {
@@ -95,6 +96,38 @@
                     this.point = { lat, lng, accuracy, source };
                     this.showMarker(lat, lng, accuracy, true);
                     if (this.map) this.map.setView([lat, lng], Math.max(this.map.getZoom(), 17));
+                },
+
+                // «33.312805, 44.361488», «33.3128 44.3615» or a Google Maps link (…@lat,lng… / …q=lat,lng / …!3dlat!4dlng).
+                parseCoords(text) {
+                    const t = String(text || '').trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/،/g, ',');
+                    const patterns = [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+                        /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i, /^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/];
+                    for (const re of patterns) {
+                        const m = t.match(re);
+                        if (m) return [parseFloat(m[1]), parseFloat(m[2])];
+                    }
+                    return null;
+                },
+
+                useCoords() {
+                    const found = this.parseCoords(this.coordsText);
+                    if (!found) return this.say('اكتب خط العرض ثم خط الطول، مثل: 33.312805, 44.361488 (أو الصق رابط خرائط Google).', 'error');
+                    let [lat, lng] = found;
+                    let swapped = false;
+                    // Written the other way round (longitude first): in Iraq the longitude is 38–49, the latitude 29–38.
+                    if (lat >= 38 && lat <= 49 && lng >= 29 && lng < 38) { [lat, lng] = [lng, lat]; swapped = true; }
+                    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+                        return this.say('الإحداثيات غير صحيحة.', 'error');
+                    }
+                    this.boot();
+                    const go = () => {
+                        if (!this.map) return setTimeout(go, 150);
+                        this.place(lat, lng, null, 'coords');
+                        this.map.setView([lat, lng], 18);
+                        this.say((swapped ? 'بدّلت الترتيب (خط العرض أولاً). ' : '') + 'حُددت النقطة من الإحداثيات. راجعها، اسحبها إن لزم، ثم احفظ.');
+                    };
+                    go();
                 },
 
                 locate() {

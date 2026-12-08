@@ -38,7 +38,7 @@ class LocationService
         if (! is_finite($latitude) || ! is_finite($longitude) || abs($latitude) > 90 || abs($longitude) > 180 || ($latitude == 0.0 && $longitude == 0.0)) {
             throw new BusinessRuleException('الإحداثيات غير صحيحة. حدّد الموقع من GPS أو على الخريطة.');
         }
-        if (! in_array($source, ['gps', 'map'], true)) {
+        if (! in_array($source, ['gps', 'map', 'coords'], true)) {
             throw new BusinessRuleException('مصدر الموقع غير معروف.');
         }
         $current = $this->for($subscriber);

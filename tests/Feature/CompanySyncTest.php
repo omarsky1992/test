@@ -764,4 +764,33 @@ class CompanySyncTest extends TestCase
         // Money from long before the activation is not counted.
         $this->assertSame(1, RecentActivationService::receipts($renewal)->count());
     }
+
+    public function test_transfer_after_a_partial_payment_moves_what_is_left_and_the_lists_follow(): void
+    {
+        // 7 days → «نعم» (secondary debt 35,000) → 10,000 paid → the site shows the month → «مناقلة».
+        $this->site->set($this->siteRecord(['ends_at' => '2026-09-01T10:00:00Z', 'status' => 'Expired']));
+        $this->sync();
+        $this->site->set($this->siteRecord(['ends_at' => $this->endsIn(7)]));
+        $this->sync();
+        $debt = Debt::sole();
+        $account = $debt->account;
+        app(PaymentService::class)->record($account, 10000, PaymentMethod::Cash, $this->cash(), PaymentType::DebtPayment);
+        $this->travel(8)->days();
+        $this->sync();
+        $this->site->set($this->siteRecord(['ends_at' => $this->endsIn(30)]));
+        $this->sync();
+        $in = fn (string $group) => SubscriberStatus::apply(SubscriberStatus::base(), $group)->where('accounts.id', $account->id)->exists();
+        $this->assertSame([true, false], [$in('secondary'), $in('primary')]);
+
+        Livewire::test(RecentlyActivated::class)
+            ->callTableAction('transfer', RecentActivationService::pending()->sole())->assertHasNoTableActionErrors();
+
+        // Off the secondary debts, onto the primary ones: the 25,000 left, nothing else, the same debt (no copy).
+        $debt->refresh();
+        $this->assertSame([DebtBucket::Primary, 25000], [$debt->bucket, (int) $debt->balance]);
+        $this->assertSame([25000, 0], [$this->balanceOf(Ledger::AR_PRIMARY), $this->balanceOf(Ledger::AR_SECONDARY)]);
+        $this->assertSame(1, Debt::count());
+        $this->assertSame(25000, (int) DebtTransfer::sole()->amount);
+        $this->assertSame([false, true, true], [$in('secondary'), $in('primary'), $in('active_primary')]);
+    }
 }
