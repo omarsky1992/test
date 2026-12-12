@@ -584,4 +584,49 @@ class WhatsAppQrTest extends TestCase
         // The notify run never touches the commands' phone, and the main run never sends a subscriber's message.
         Http::assertNotSent(fn (Request $r) => $r->url() === 'http://waha:3000/api/sendText' && $r['text'] === 'رسالة مشترك');
     }
+
+    public function test_a_stopped_phone_is_restarted_and_one_that_stays_down_is_reported(): void
+    {
+        app(NumberRegistry::class)->add('07702222222', $this->admin, 'المحل', alerts: true);
+        app(Settings::class)->set('whatsapp.notify_separate', true);
+        config(['whatsapp.waha_notify.url' => 'http://waha-notify:3000', 'whatsapp.waha_notify.api_key' => 'waha-key']);
+        $notify = 'FAILED';
+        Http::fake(function (Request $r) use (&$notify) {
+            return match (true) {
+                str_starts_with($r->url(), 'http://waha-notify:3000/api/sessions/default/restart') => Http::response(['ok' => true]),
+                $r->url() === 'http://waha-notify:3000/api/sessions/default' => Http::response(['name' => 'default', 'status' => $notify]),
+                str_ends_with($r->url(), '/api/sessions/default') => Http::response(['name' => 'default', 'status' => 'WORKING']),
+                default => Http::response(['id' => 'x']),
+            };
+        });
+        $restarts = fn () => count(Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/restart')));
+
+        $this->artisan('whatsapp:watch')->expectsOutputToContain('notify: FAILED → restarted')->assertSuccessful();
+        $this->assertSame(1, $restarts());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'whatsapp.line_restarted']);
+        $this->assertSame(0, WhatsappOutbox::where('kind', 'alert_line')->count());
+
+        // Still down 5 minutes later: no second restart yet, no alert yet.
+        $this->travel(5)->minutes();
+        $this->artisan('whatsapp:watch')->assertSuccessful();
+        $this->assertSame(1, $restarts());
+        $this->assertSame(0, WhatsappOutbox::where('kind', 'alert_line')->count());
+
+        // Down for 10 minutes: the alert numbers are told once, through the commands' phone.
+        $this->travel(6)->minutes();
+        $this->artisan('whatsapp:watch')->assertSuccessful();
+        $this->artisan('whatsapp:watch')->assertSuccessful();
+        $alert = WhatsappOutbox::where('kind', 'alert_line')->sole();
+        $this->assertStringContainsString('هاتف إشعارات المشتركين متوقف', $alert->body);
+
+        // Waiting for its QR code: only a person can fix it, nothing is restarted.
+        $this->travel(20)->minutes();
+        $notify = 'SCAN_QR_CODE';
+        $this->artisan('whatsapp:watch')->assertSuccessful();
+        $this->assertSame(1, $restarts());
+
+        // Working again: the clock starts over.
+        $notify = 'WORKING';
+        $this->artisan('whatsapp:watch')->expectsOutputToContain('notify: WORKING')->assertSuccessful();
+    }
 }

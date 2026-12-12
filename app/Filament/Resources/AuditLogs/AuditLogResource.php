@@ -65,7 +65,7 @@ class AuditLogResource extends Resource
         'stock.added' => 'إضافة كروت', 'stock.activated' => 'تفعيل كارت', 'stock.dispensed' => 'صرف كارت', 'stock.voided' => 'إلغاء كارت',
         'period.closed' => 'تصفير المبيعات/المشتريات', 'period.opened' => 'فتح فترة', 'report.rotation_sent' => 'إرسال تقرير الدوّار',
         'whatsapp.command' => 'أمر واتساب', 'whatsapp.unauthorized' => 'رقم غير مخوّل', 'whatsapp.test_sent' => 'اختبار رسالة واتساب',
-        'whatsapp.broadcast' => 'رسائل جماعية', 'whatsapp.reminder' => 'تذكير واتساب', 'whatsapp.reminders_queued' => 'تذكيرات واتساب',
+        'whatsapp.broadcast' => 'رسائل جماعية', 'whatsapp.line_restarted' => 'إعادة تشغيل هاتف الواتساب تلقائياً', 'whatsapp.reminder' => 'تذكير واتساب', 'whatsapp.reminders_queued' => 'تذكيرات واتساب',
         'whatsapp_number.added' => 'رقم واتساب مخوّل', 'whatsapp_number.deleted' => 'حذف رقم واتساب',
         'message_template.created' => 'قالب رسالة جديد', 'message_template.updated' => 'تعديل قالب رسالة', 'message_template.deleted' => 'حذف قالب رسالة',
         'command_pattern.created' => 'صيغة أمر جديدة', 'command_pattern.updated' => 'تعديل صيغة أمر', 'command_pattern.deleted' => 'حذف صيغة أمر',

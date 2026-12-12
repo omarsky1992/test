@@ -23,6 +23,7 @@ class WhatsappOutbox extends Model
         'reminder' => 'تذكير يدوي',
         'alert_stuck_reply' => 'رد: تعذّرت المعالجة',
         'alert_test' => 'اختبار: من الرقم الرئيسي',
+        'alert_line' => 'تنبيه: هاتف الواتساب متوقف',
         'sub_test' => 'اختبار: كما يستلمها المشترك',
     ];
 

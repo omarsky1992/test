@@ -32,6 +32,7 @@ use App\Sync\FtthApiClient;
 use App\WhatsApp\CustodyReminders;
 use App\WhatsApp\Gateway;
 use App\WhatsApp\Inbox;
+use App\WhatsApp\LineWatch;
 use App\WhatsApp\Notifier;
 use App\WhatsApp\Outbox;
 use App\WhatsApp\WahaGateway;
@@ -447,6 +448,16 @@ Artisan::command('whatsapp:check', function (Outbox $outbox, Gateway $gateway, S
 })->purpose('Show why WhatsApp messages are or are not being sent (read only)');
 
 Schedule::command('tenants:each', ['whatsapp:reminders', '--timeout=240'])->everyMinute()->withoutOverlapping(5);
+// Each linked phone is checked on its own: a stopped session is restarted, one down for long is reported.
+Artisan::command('whatsapp:watch', function (LineWatch $watch) {
+    foreach ($watch->check() as $line => $state) {
+        $this->line("{$line}: {$state}");
+    }
+
+    return 0;
+})->purpose('Restart a stopped WhatsApp phone session and report one that stays down');
+
+Schedule::command('tenants:each', ['whatsapp:watch', '--timeout=120'])->everyFiveMinutes()->withoutOverlapping(5);
 Schedule::command('tenants:each', ['whatsapp:scan', '--timeout=540'])->everyFifteenMinutes()->withoutOverlapping(10);
 // In the background so the pauses between messages never hold up the other scheduled tasks.
 // One run per phone, each with its own lock: the subscribers' phone never waits for the commands' phone.
