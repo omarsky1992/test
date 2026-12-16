@@ -5,6 +5,7 @@ namespace App\Filament\Resources\DeviceSales;
 use App\Enums\DocumentStatus;
 use App\Enums\MoneyAccountKind;
 use App\Filament\Actions\Operations;
+use App\Filament\Pages\RouterTradePage;
 use App\Filament\Resources\DeviceSales\Pages\ListDeviceSales;
 use App\Filament\Resources\MoneyAccounts\MoneyAccountResource;
 use App\Models\Account;
@@ -57,7 +58,7 @@ class DeviceSaleResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['itemType', 'subscriber', 'moneyAccount', 'creator']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['itemType', 'subscriber', 'moneyAccount', 'creator'])->where('is_router', false))
             ->defaultSort('sold_at', 'desc')
             ->columns([
                 TextColumn::make('number')->label('الرقم')->weight('bold'),
@@ -76,6 +77,7 @@ class DeviceSaleResource extends Resource
                 TextColumn::make('status')->label('الحالة')->badge(),
             ])
             ->recordActions([
+                RouterTradePage::editAction(),
                 Action::make('void')->label('إلغاء')->icon(Heroicon::OutlinedNoSymbol)->color('danger')
                     ->authorize('sales.void')
                     ->visible(fn (DeviceSale $r) => $r->status === DocumentStatus::Posted)
@@ -85,10 +87,10 @@ class DeviceSaleResource extends Resource
             ]);
     }
 
-    public static function recordAction(): Action
+    public static function recordAction(bool $router = false): Action
     {
-        return Action::make('newSale')->label('تسجيل بيع')->icon(Heroicon::OutlinedPlus)
-            ->authorize('sales.create')
+        return Action::make($router ? 'newRouterSale' : 'newSale')->label($router ? 'تسجيل بيع راوتر' : 'تسجيل بيع')->icon(Heroicon::OutlinedPlus)
+            ->authorize($router ? 'routers.manage' : 'sales.create')
             ->fillForm(fn () => ['settlement' => 'paid', 'quantity' => 1, 'money_account_id' => MoneyAccount::where('kind', MoneyAccountKind::Cash)->value('id')])
             ->schema([
                 Grid::make(2)->schema([
@@ -119,6 +121,7 @@ class DeviceSaleResource extends Resource
                 buyerName: $data['buyer_name'] ?? null,
                 serial: $data['serial'] ?? null,
                 notes: $data['notes'] ?? null,
+                router: $router,
             )));
     }
 

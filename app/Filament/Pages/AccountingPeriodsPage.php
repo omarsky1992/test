@@ -183,7 +183,7 @@ class AccountingPeriodsPage extends Page
                 'purchases' => $periods->currentStart('purchases'),
                 'sales' => $periods->currentStart('sales'),
             ],
-            'closings' => PeriodClosing::with('closer')->latest('ends_at')->latest('id')->limit(48)->get(),
+            'closings' => PeriodClosing::with('closer')->whereIn('scope', array_keys(PeriodClosing::SCOPES))->latest('ends_at')->latest('id')->limit(48)->get(),
         ];
     }
 }

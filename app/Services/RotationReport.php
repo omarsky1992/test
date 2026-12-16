@@ -39,7 +39,9 @@ class RotationReport
             // What the employees still owe on their advances: money of the business out with them.
             ['label' => 'سلف الموظفين', 'amount' => $this->ledger->balance(Ledger::EMPLOYEE_ADVANCES)],
         ];
-        $profit = $sales - $purchases;
+        // The routers' section has its own «تصفير»; its profit is business profit too.
+        $routers = $this->periods->totals($this->periods->lastReset('routers'), $now, exact: true, routers: true)['difference'];
+        $profit = $sales - $purchases + $routers;
         if ($cash !== null) {
             $lines[] = ['label' => 'الكاش', 'amount' => $cash];
         }
@@ -52,7 +54,7 @@ class RotationReport
         // The profit (or loss, negative) is added to the target, not to the total.
         $adjusted = $target !== null ? $target + $profit : null;
 
-        return ['lines' => $lines, 'total' => $total, 'profit' => $profit, 'target' => $target, 'adjusted_target' => $adjusted, 'difference' => $adjusted !== null ? $total - $adjusted : null];
+        return ['lines' => $lines, 'total' => $total, 'profit' => $profit, 'router_profit' => $routers, 'target' => $target, 'adjusted_target' => $adjusted, 'difference' => $adjusted !== null ? $total - $adjusted : null];
     }
 
     /** «نقص 10,000» / «زيادة 20,000» / «مطابق», or null without a target. */
@@ -75,6 +77,7 @@ class RotationReport
         return '📊 تقرير الدوّار – '.CarbonImmutable::now()->setTimezone(config('app.timezone'))->format('Y/m/d H:i')
             ."\n".implode("\n", $rows)."\n————\nالمجموع: ".Money::format($report['total'])
             ."\nالربح والخسارة: ".Money::format($report['profit'])
+            .(! empty($report['router_profit']) ? ' (منها الراوترات: '.Money::format($report['router_profit']).')' : '')
             .($report['target'] !== null ? "\nمقدار الدوّار: ".Money::format($report['target'])
                 ."\nمقدار الدوّار مع الربح والخسارة: ".Money::format($report['adjusted_target'])
                 ."\nالنتيجة: ".self::differenceLabel($report) : '');

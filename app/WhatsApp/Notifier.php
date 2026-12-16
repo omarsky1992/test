@@ -85,11 +85,12 @@ class Notifier
         }
         $expense->loadMissing(['category', 'moneyAccount', 'creator']);
         $periods = app(AccountingPeriods::class);
-        $total = $periods->totals($periods->lastReset('purchases'), CarbonImmutable::now()->addSecond(), exact: true)['purchases'];
-        $text = '🛒 مشتريات جديدة: '.($expense->category?->name_ar ? $expense->category->name_ar.' – ' : '').$expense->description
+        $scope = $expense->is_router ? 'routers' : 'purchases';
+        $total = $periods->totals($periods->lastReset($scope), CarbonImmutable::now()->addSecond(), exact: true, routers: $expense->is_router)['purchases'];
+        $text = ($expense->is_router ? '🛒 شراء راوترات: ' : '🛒 مشتريات جديدة: ').($expense->category?->name_ar ? $expense->category->name_ar.' – ' : '').$expense->description
             ."\nالمبلغ: ".Money::format((int) $expense->amount)
             ."\nدُفع من: ".($expense->moneyAccount?->name ?? '—').' · سجّلها: '.($expense->creator?->name ?? '—')
-            ."\nمجموع المشتريات والمصروفات منذ آخر تصفير: ".Money::format((int) $total);
+            ."\n".($expense->is_router ? 'مجموع مشتريات الراوترات منذ آخر تصفير: ' : 'مجموع المشتريات والمصروفات منذ آخر تصفير: ').Money::format((int) $total);
         foreach ($numbers as $number) {
             $this->outbox->queue($number->phone, $text, 'alert_expense', "expense:{$expense->id}:{$number->id}");
         }

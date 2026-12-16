@@ -14,6 +14,7 @@ class DeviceSale extends Model
     {
         return [
             'status' => DocumentStatus::class,
+            'is_router' => 'boolean',
             'sold_at' => 'immutable_datetime',
             'voided_at' => 'immutable_datetime',
         ];

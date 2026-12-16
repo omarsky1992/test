@@ -78,15 +78,18 @@ class AccountingPeriods
     /**
      * @return array{purchases: int, sales: int, difference: int, purchases_count: int, sales_count: int, breakdown: array<string, array{total: int, count: int}>}
      */
-    public function totals(CarbonImmutable $from, CarbonImmutable $to, bool $exact = false): array
+    public function totals(CarbonImmutable $from, CarbonImmutable $to, bool $exact = false, bool $routers = false): array
     {
-        $in = $this->within($from, $to, $exact);
+        // The routers' section («مبيعات ومشتريات الراوترات») is counted on its own: never in the general ones.
+        $within = $this->within($from, $to, $exact);
+        $in = fn ($query, string $column) => $within($query->where($query->getModel()->getTable().'.is_router', $routers), $column);
+        $all = $within;
         $company = MoneyAccount::where('kind', MoneyAccountKind::Company)->pluck('id');
         $part = fn ($query, string $column, string $amount) => ['total' => (int) (clone $query)->sum($amount), 'count' => (clone $query)->count()];
         $breakdown = [
             'expenses' => $part($in(Expense::where('status', DocumentStatus::Posted), 'spent_at'), 'spent_at', 'amount'),
-            'company_topups' => $part($in(FundTransfer::where('status', DocumentStatus::Posted)->whereIn('to_money_account_id', $company), 'transferred_at'), 'transferred_at', 'amount'),
-            'activations' => $part($in(Activation::where('status', DocumentStatus::Posted), 'created_at'), 'created_at', 'final_price'),
+            'company_topups' => $part($all(FundTransfer::where('status', DocumentStatus::Posted)->whereIn('to_money_account_id', $company), 'transferred_at'), 'transferred_at', 'amount'),
+            'activations' => $part($all(Activation::where('status', DocumentStatus::Posted), 'created_at'), 'created_at', 'final_price'),
             'device_sales' => $part($in(DeviceSale::where('status', DocumentStatus::Posted), 'sold_at'), 'sold_at', 'total_amount'),
         ];
         // Purchases = expenses; sales = devices, materials and cards. Activations and company top-ups
@@ -109,14 +112,15 @@ class AccountingPeriods
      *
      * @return array{purchases: Collection<int, array>, sales: Collection<int, array>}
      */
-    public function operations(CarbonImmutable $from, CarbonImmutable $to, int $limit = 300, bool $exact = false): array
+    public function operations(CarbonImmutable $from, CarbonImmutable $to, int $limit = 300, bool $exact = false, bool $routers = false): array
     {
-        $in = $this->within($from, $to, $exact);
+        $within = $this->within($from, $to, $exact);
+        $in = fn ($query, string $column) => $within($query->where('is_router', $routers), $column);
         $purchases = $in(Expense::with('category')->where('status', DocumentStatus::Posted), 'spent_at')->latest('spent_at')->limit($limit)->get()->toBase()
-            ->map(fn (Expense $e) => ['at' => $e->spent_at, 'number' => $e->number, 'kind' => $e->category?->name_ar ?? 'مصروف', 'details' => $e->description, 'amount' => (int) $e->amount])
+            ->map(fn (Expense $e) => ['id' => $e->id, 'at' => $e->spent_at, 'number' => $e->number, 'kind' => $e->category?->name_ar ?? 'مصروف', 'details' => $e->description, 'amount' => (int) $e->amount])
             ->values();
         $sales = $in(DeviceSale::with('itemType')->where('status', DocumentStatus::Posted), 'sold_at')->latest('sold_at')->limit($limit)->get()->toBase()
-            ->map(fn (DeviceSale $s) => ['at' => $s->sold_at, 'number' => $s->number, 'kind' => $s->itemType?->name_ar ?? 'بيع', 'details' => $s->description, 'amount' => (int) $s->total_amount])
+            ->map(fn (DeviceSale $s) => ['id' => $s->id, 'at' => $s->sold_at, 'number' => $s->number, 'kind' => $s->itemType?->name_ar ?? 'بيع', 'details' => $s->description, 'amount' => (int) $s->total_amount])
             ->values();
 
         return ['purchases' => $purchases, 'sales' => $sales];

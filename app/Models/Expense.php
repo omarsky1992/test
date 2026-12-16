@@ -14,6 +14,7 @@ class Expense extends Model
     {
         return [
             'status' => DocumentStatus::class,
+            'is_router' => 'boolean',
             'spent_at' => 'immutable_datetime',
             'voided_at' => 'immutable_datetime',
         ];

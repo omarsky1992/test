@@ -150,9 +150,9 @@ class ReportService
         $receiptsCount = Payment::where('status', DocumentStatus::Posted)->whereBetween('received_at', $range)->count();
         $activationSales = (int) Activation::where('status', DocumentStatus::Posted)->whereBetween('created_at', $range)->sum('final_price');
         $activationsCount = Activation::where('status', DocumentStatus::Posted)->whereBetween('created_at', $range)->count();
-        $deviceSales = (int) DeviceSale::where('status', DocumentStatus::Posted)->whereBetween('sold_at', $range)->sum('total_amount');
-        $deviceProfit = (int) DeviceSale::where('status', DocumentStatus::Posted)->whereBetween('sold_at', $range)->sum(DB::raw('total_amount - coalesce(cost_amount, 0)'));
-        $expenses = (int) Expense::where('status', DocumentStatus::Posted)->whereBetween('spent_at', $range)->sum('amount');
+        $deviceSales = (int) DeviceSale::where('status', DocumentStatus::Posted)->where('is_router', false)->whereBetween('sold_at', $range)->sum('total_amount');
+        $deviceProfit = (int) DeviceSale::where('status', DocumentStatus::Posted)->where('is_router', false)->whereBetween('sold_at', $range)->sum(DB::raw('total_amount - coalesce(cost_amount, 0)'));
+        $expenses = (int) Expense::where('status', DocumentStatus::Posted)->where('is_router', false)->whereBetween('spent_at', $range)->sum('amount');
         $topUps = (int) FundTransfer::where('status', DocumentStatus::Posted)->whereIn('to_money_account_id', $company)->whereBetween('transferred_at', $range)->sum('amount');
 
         return [
@@ -199,8 +199,8 @@ class ReportService
             ->selectRaw("to_char({$column}, 'YYYY-MM-DD') as day, sum({$sum}) as total")->groupBy('day')->get();
 
         $add('collections', $byDay(Payment::where('status', DocumentStatus::Posted), 'received_at', 'amount'));
-        $add('sales', $byDay(DeviceSale::where('status', DocumentStatus::Posted), 'sold_at', 'total_amount'));
-        $add('purchases', $byDay(Expense::where('status', DocumentStatus::Posted), 'spent_at', 'amount'));
+        $add('sales', $byDay(DeviceSale::where('status', DocumentStatus::Posted)->where('is_router', false), 'sold_at', 'total_amount'));
+        $add('purchases', $byDay(Expense::where('status', DocumentStatus::Posted)->where('is_router', false), 'spent_at', 'amount'));
 
         return [
             'labels' => array_map(fn ($d) => CarbonImmutable::parse($d)->format('m/d'), array_keys($days)),

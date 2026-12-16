@@ -41,7 +41,7 @@
                         <td style="padding:9px 6px;border-top:1px solid var(--subs-subtle);text-align:left;font-weight:700" dir="ltr">{{ Money::format($report['target']) }}</td>
                     </tr>
                     <tr>
-                        <td style="padding:9px 6px">{{ $report['profit'] < 0 ? '− الخسارة' : '+ الربح' }} <span style="font-size:12.5px;color:var(--subs-muted)">(الربح والخسارة)</span></td>
+                        <td style="padding:9px 6px">{{ $report['profit'] < 0 ? '− الخسارة' : '+ الربح' }} <span style="font-size:12.5px;color:var(--subs-muted)">(الربح والخسارة@if (! empty($report['router_profit'])) · منها الراوترات {{ Money::format($report['router_profit']) }}@endif)</span></td>
                         <td style="padding:9px 6px;text-align:left;font-weight:700;{{ $report['profit'] < 0 ? 'color:var(--subs-red)' : '' }}" dir="ltr">{{ Money::format($report['profit']) }}</td>
                     </tr>
                     <tr>

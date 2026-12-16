@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Expenses;
 
 use App\Enums\DocumentStatus;
 use App\Enums\MoneyAccountKind;
+use App\Filament\Pages\RouterTradePage;
 use App\Filament\Resources\Expenses\Pages\ListExpenses;
 use App\Filament\Resources\MoneyAccounts\MoneyAccountResource;
 use App\Models\Expense;
@@ -52,7 +53,7 @@ class ExpenseResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['category', 'moneyAccount', 'creator']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['category', 'moneyAccount', 'creator'])->where('is_router', false))
             ->defaultSort('spent_at', 'desc')
             ->columns([
                 TextColumn::make('number')->label('الرقم')->weight('bold'),
@@ -70,6 +71,7 @@ class ExpenseResource extends Resource
                 SelectFilter::make('category_id')->label('الفئة')->options(fn () => ExpenseCategory::pluck('name_ar', 'id')),
             ])
             ->recordActions([
+                RouterTradePage::editAction(),
                 Action::make('void')->label('إلغاء')->icon(Heroicon::OutlinedNoSymbol)->color('danger')
                     ->authorize('expenses.void')
                     ->visible(fn (Expense $r) => $r->status === DocumentStatus::Posted)
@@ -79,10 +81,10 @@ class ExpenseResource extends Resource
             ]);
     }
 
-    public static function recordAction(): Action
+    public static function recordAction(bool $router = false): Action
     {
-        return Action::make('newExpense')->label('تسجيل مصروف')->icon(Heroicon::OutlinedPlus)
-            ->authorize('expenses.create')
+        return Action::make($router ? 'newRouterPurchase' : 'newExpense')->label($router ? 'تسجيل شراء راوترات' : 'تسجيل مصروف')->icon(Heroicon::OutlinedPlus)
+            ->authorize($router ? 'routers.manage' : 'expenses.create')
             // An employee who collects into their custody pays from it by default, so the custody goes down.
             ->fillForm(fn () => ['money_account_id' => auth()->user()->collects_to_custody
                 ? app(EmployeeFinance::class)->custodyAccount(auth()->user())->id
@@ -97,7 +99,7 @@ class ExpenseResource extends Resource
             ])
             ->action(fn (array $data, Action $action) => MoneyAccountResource::run($action, fn () => app(TreasuryService::class)->recordExpense(
                 ExpenseCategory::findOrFail($data['category_id']), $data['description'], (int) $data['amount'], MoneyAccount::findOrFail($data['money_account_id']),
-                $data['paid_to'] ?? null, $data['notes'] ?? null, auth()->user()->can('cash.allow_negative'),
+                $data['paid_to'] ?? null, $data['notes'] ?? null, auth()->user()->can('cash.allow_negative'), $router,
             )));
     }
 

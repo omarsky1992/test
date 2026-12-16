@@ -65,7 +65,7 @@
                     <tbody>
                         @foreach ($closings as $c)
                             <tr>
-                                <td style="{{ $td }}"><b>{{ \App\Models\PeriodClosing::SCOPES[$c->scope] }}</b>@if ($c->batch) <span style="font-size:11px;color:var(--subs-muted)">(معاً)</span>@endif</td>
+                                <td style="{{ $td }}"><b>{{ \App\Models\PeriodClosing::LABELS[$c->scope] }}</b>@if ($c->batch) <span style="font-size:11px;color:var(--subs-muted)">(معاً)</span>@endif</td>
                                 <td style="{{ $td }}">{{ $c->starts_at->setTimezone(config('app.timezone'))->format('Y/m/d H:i') }}</td>
                                 <td style="{{ $td }}">{{ $c->ends_at->setTimezone(config('app.timezone'))->format('Y/m/d H:i') }}</td>
                                 <td style="{{ $td }};font-weight:700">{{ Money::format($c->total) }}</td>

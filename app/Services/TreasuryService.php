@@ -408,13 +408,13 @@ class TreasuryService
         });
     }
 
-    public function recordExpense(ExpenseCategory $category, string $description, int $amount, MoneyAccount $from, ?string $paidTo = null, ?string $notes = null, bool $allowNegative = false): Expense
+    public function recordExpense(ExpenseCategory $category, string $description, int $amount, MoneyAccount $from, ?string $paidTo = null, ?string $notes = null, bool $allowNegative = false, bool $router = false): Expense
     {
         if ($amount <= 0) {
             throw new BusinessRuleException('المبلغ يجب أن يكون أكبر من صفر.');
         }
 
-        return DB::transaction(function () use ($category, $description, $amount, $from, $paidTo, $notes, $allowNegative) {
+        return DB::transaction(function () use ($category, $description, $amount, $from, $paidTo, $notes, $allowNegative, $router) {
             $now = CarbonImmutable::now();
             // A purchase from an employee's custody is always recorded: if the custody is short, the
             // employee paid the rest and the custody goes below zero (the company owes it to them).
@@ -429,6 +429,7 @@ class TreasuryService
                 'amount' => $amount,
                 'money_account_id' => $from->id,
                 'paid_to' => $paidTo,
+                'is_router' => $router,
                 'spent_at' => $now,
                 'status' => DocumentStatus::Posted,
                 'notes' => $notes,
@@ -477,6 +478,7 @@ class TreasuryService
         ?string $buyerName = null,
         ?string $serial = null,
         ?string $notes = null,
+        bool $router = false,
     ): DeviceSale {
         if ($unitPrice <= 0 || $quantity <= 0) {
             throw new BusinessRuleException('السعر والكمية يجب أن يكونا أكبر من صفر.');
@@ -488,7 +490,7 @@ class TreasuryService
             throw new BusinessRuleException('لا يُستلم ثمن البيع في رصيد الشركة.');
         }
 
-        return DB::transaction(function () use ($type, $description, $unitPrice, $quantity, $cost, $into, $account, $buyerName, $serial, $notes) {
+        return DB::transaction(function () use ($type, $description, $unitPrice, $quantity, $cost, $into, $account, $buyerName, $serial, $notes, $router) {
             $now = CarbonImmutable::now();
             $total = $unitPrice * $quantity;
             $sale = DeviceSale::create([
@@ -504,6 +506,7 @@ class TreasuryService
                 'unit_price' => $unitPrice,
                 'total_amount' => $total,
                 'cost_amount' => $cost,
+                'is_router' => $router,
                 'settlement' => $into ? 'paid' : 'debt',
                 'money_account_id' => $into?->id,
                 'sold_at' => $now,

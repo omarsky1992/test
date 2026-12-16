@@ -14,6 +14,9 @@ class PeriodClosing extends Model
 
     public const SCOPES = ['purchases' => 'المشتريات', 'sales' => 'المبيعات'];
 
+    /** Every scope with its name, the routers' section included (it is closed from its own page). */
+    public const LABELS = self::SCOPES + ['routers' => 'الراوترات'];
+
     protected function casts(): array
     {
         return ['starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'closed_at' => 'immutable_datetime', 'breakdown' => 'array',
