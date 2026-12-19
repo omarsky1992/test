@@ -22,6 +22,9 @@ services:
     restart: unless-stopped
     env_file: .env
     command: ["php", "/var/www/html/artisan", "schedule:work"]
+    # A small init as PID 1 reaps the finished background runs (WhatsApp sending every minute); without
+    # it they pile up as zombie processes until the container can start nothing and every task stops.
+    init: true
     # The image's health check probes PHP-FPM, which this container doesn't run.
     healthcheck:
       disable: true
