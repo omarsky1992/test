@@ -30,6 +30,8 @@ class Settings
         'subscribers.expiring_days' => 7,
         // The «الرصيد الكلي» tile (and its reset button) on the dashboard.
         'dashboard.show_total_balance' => true,
+        // The sign-in page's look (App\Filament\Pages\Auth\Login::STYLES).
+        'login.style' => 'router',
         'periods.start_day' => 1,
         'periods.purchases_start' => null,
         'secondary_sales.reset_at' => null,

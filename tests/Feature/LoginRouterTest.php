@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Auth\Login;
 use App\Models\User;
+use App\Services\Settings;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -53,5 +54,34 @@ class LoginRouterTest extends TestCase
             ->assertHasFormErrors(['username'])
             ->assertNotDispatched('subs-welcome');
         $this->assertGuest();
+    }
+
+    public function test_each_look_is_chosen_in_settings_and_plain_goes_straight_in(): void
+    {
+        foreach (['house' => 'subs-house', 'portal' => 'subs-portal', 'map' => 'subs-map', 'lock' => 'subs-lock', 'router' => 'subs-router'] as $style => $class) {
+            app(Settings::class)->set('login.style', $style);
+            $this->get('/login')->assertOk()->assertSee($class, false);
+        }
+
+        app(Settings::class)->set('login.style', 'plain');
+        $this->get('/login')->assertOk()->assertDontSee('subs-login', false);
+        $this->admin->forceFill(['username' => 'boss', 'password' => 'secret-pass'])->save();
+        Livewire::test(Login::class)
+            ->fillForm(['username' => 'boss', 'password' => 'secret-pass'])
+            ->call('authenticate')
+            ->assertNotDispatched('subs-welcome')
+            ->assertRedirect();
+
+        // An unknown value falls back to the router.
+        app(Settings::class)->set('login.style', 'nope');
+        $this->assertSame('router', Login::style());
+    }
+
+    public function test_the_admin_picks_the_look_from_settings(): void
+    {
+        $this->actingAs($this->admin);
+        Livewire::test(\App\Filament\Pages\Settings::class)
+            ->fillForm(['login_style' => 'lock'])->call('save')->assertNotified('تم الحفظ');
+        $this->assertSame('lock', app(Settings::class)->get('login.style'));
     }
 }

@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Auth;
 
 use App\Enums\DocumentStatus;
 use App\Models\Payment;
+use App\Services\Settings;
 use App\Support\SubscriberStatus;
 use Carbon\CarbonImmutable;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
@@ -17,9 +18,9 @@ use SensitiveParameter;
 /**
  * Employees sign in with a username, not an email. Disabled users cannot sign in.
  *
- * «الراوتر يرحب بيك» (view `filament.interface.login-router`, render hook AUTH_LOGIN_FORM_BEFORE): a router
- * above the form follows the username, closes its eyes on the password and, once signed in, cheers and
- * flips the card to a short welcome (greeting, name and a few numbers the user may see) before going on.
+ * The sign-in page's look is chosen in Settings (STYLES, view `filament.interface.login-styles`, render hook
+ * AUTH_LOGIN_FORM_BEFORE): each one reacts to the typing and, once signed in, shows a short welcome
+ * (greeting, name and a few numbers the user may see) its own way before going on; «plain» goes straight in.
  * The sign-in itself is Filament's (rate limit, «تذكرني», the checks); the page only waits WELCOME_MS
  * before the same redirect, and that redirect never depends on the animation's script.
  */
@@ -27,11 +28,32 @@ class Login extends BaseLogin
 {
     public const WELCOME_MS = 2600;
 
+    /** The looks the admin picks from Settings → «شاشة الدخول» (`login.style`). */
+    public const STYLES = [
+        'router' => 'الراوتر يرحب بيك',
+        'house' => 'الضوء يوصل للبيت',
+        'portal' => 'البوابة',
+        'map' => 'خريطة المشتركين',
+        'lock' => 'المفتاح والباب',
+        'plain' => 'بدون حركة',
+    ];
+
+    public static function style(): string
+    {
+        try {
+            $style = (string) app(Settings::class)->get('login.style');
+        } catch (\Throwable) {
+            $style = 'router'; // the sign-in page must open even when settings cannot be read
+        }
+
+        return array_key_exists($style, self::STYLES) ? $style : 'router';
+    }
+
     public function authenticate(): ?LoginResponse
     {
         $response = parent::authenticate();
         $user = Filament::auth()->user();
-        if ($response === null || $user === null) {
+        if ($response === null || $user === null || self::style() === 'plain') {
             return $response;
         }
         $url = session()->pull('url.intended', Filament::getUrl());

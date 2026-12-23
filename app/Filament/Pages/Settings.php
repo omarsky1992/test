@@ -3,12 +3,14 @@
 namespace App\Filament\Pages;
 
 use App\Exceptions\BusinessRuleException;
+use App\Filament\Pages\Auth\Login;
 use App\Services\Audit;
 use App\Services\Settings as SettingsService;
 use App\Services\SystemReset;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -44,6 +46,7 @@ class Settings extends Page
         'discount_rounding' => 'pricing.discount_rounding',
         'expiring_days' => 'subscribers.expiring_days',
         'show_total_balance' => 'dashboard.show_total_balance',
+        'login_style' => 'login.style',
     ];
 
     public static function canAccess(): bool
@@ -109,6 +112,10 @@ class Settings extends Page
                     Toggle::make('show_total_balance')->label('إظهار مربع «الرصيد الكلي» بلوحة التحكم')
                         ->helperText('عند الإطفاء يختفي المربع وزر «تصفير الرصيد الكلي» من لوحة التحكم. الأرصدة نفسها ما تتغير.'),
                 ]),
+                Section::make('شاشة الدخول')->columns(3)->schema([
+                    Select::make('login_style')->label('شكل شاشة الدخول')->options(Login::STYLES)->required()->native(false)
+                        ->helperText('كل شكل يرحب بالموظف بعد الدخول بطريقته (تحية وأرقام حسب صلاحياته) ويفتح النظام بعد ثانيتين ونص. «بدون حركة» يدخل مباشرة.'),
+                ]),
                 Section::make('المشتركون')->columns(3)->schema([
                     TextInput::make('expiring_days')->label('«ينتهي قريباً»: خلال كم يوم')->integer()->minValue(1)->maxValue(60)->required()
                         ->helperText('يُستخدم في الرئيسية وبطاقات المشتركين وتذكير واتساب.'),
@@ -128,6 +135,7 @@ class Settings extends Page
             $settings->set($key, match (true) {
                 in_array($field, ['partial_days', 'full_days', 'discount_rounding', 'expiring_days'], true) => (int) $data[$field],
                 $field === 'show_total_balance' => (bool) $data[$field],
+                $field === 'login_style' => array_key_exists($data[$field], Login::STYLES) ? $data[$field] : 'router',
                 default => $data[$field],
             });
         }
