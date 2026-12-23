@@ -82,6 +82,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('filament.interface.back-trail')->render())
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('filament.interface.location-map')->render())
             // Another client's managers see the platform's «اشتراكك سينتهي…» notice (never client 1).
+            // «الراوتر يرحب بيك» on the sign-in page (App\Filament\Pages\Auth\Login).
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE, fn (): string => view('filament.interface.login-router')->render())
             ->renderHook(PanelsRenderHook::CONTENT_START, fn (): string => view('filament.interface.back-button')->render())
             ->renderHook(PanelsRenderHook::CONTENT_START, fn (): string => view('filament.interface.subscription-banner')->render())
             ->renderHook(PanelsRenderHook::USER_MENU_BEFORE, fn (): string => view('filament.interface.topbar')->render())
