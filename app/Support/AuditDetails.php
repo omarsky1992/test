@@ -27,7 +27,7 @@ class AuditDetails
     /** Field names written by the services, in Arabic. */
     public const KEYS = [
         'is_router' => 'قسم الراوترات', 'category_id' => 'الفئة', 'item_type_id' => 'النوع', 'paid_to' => 'الجهة المستلمة', 'buyer_name' => 'اسم المشتري',
-        'sales' => 'المبيعات', 'purchases' => 'المشتريات',
+        'sales' => 'المبيعات', 'purchases' => 'المشتريات', 'cost' => 'سعر الشراء',
         'number' => 'الرقم', 'receipt' => 'رقم السند', 'amount' => 'المبلغ', 'total' => 'الإجمالي', 'type' => 'النوع',
         'methods' => 'طريقة الدفع', 'method' => 'طريقة الدفع', 'allocations' => 'سدّد الديون', 'credit' => 'رصيد مقدم', 'activation' => 'تفعيل نقدي',
         'money_account' => 'الصندوق', 'from' => 'من', 'to' => 'إلى', 'into' => 'إلى الصندوق', 'box' => 'الصندوق',

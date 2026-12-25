@@ -14,6 +14,8 @@ class AuditLogsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return AuditLogResource::table($table)->filters([]);
+        // Secondary sales and purchases never show on the subscriber (older entries carried his id).
+        return AuditLogResource::table($table)->filters([])
+            ->modifyQueryUsing(fn ($query) => $query->with(['user', 'subscriber'])->where('action', 'not like', 'secondary\\_sale%'));
     }
 }

@@ -44,7 +44,7 @@ class SecondarySaleResource extends Resource
 
     protected static ?string $modelLabel = 'بيع ثانوي';
 
-    protected static ?string $pluralModelLabel = 'المبيعات الثانوية';
+    protected static ?string $pluralModelLabel = 'المبيعات والمشتريات الثانوية';
 
     public static function canViewAny(): bool
     {
@@ -65,10 +65,16 @@ class SecondarySaleResource extends Resource
             ->columns([
                 TextColumn::make('number')->label('الرقم')->weight('bold')->searchable(),
                 TextColumn::make('sold_at')->label('التاريخ')->dateTime('Y/m/d H:i')->sortable(),
-                TextColumn::make('description')->label('الوصف')->wrap()->searchable(),
-                TextColumn::make('buyer')->label('المشتري')->state(fn (SecondarySale $r) => $r->subscriber?->full_name ?? $r->buyer_name ?? '—'),
-                TextColumn::make('amount')->label('المبلغ')->formatStateUsing(fn ($state) => Money::format($state, false))
-                    ->summarize(Sum::make()->label('المجموع')->query(fn ($query) => $query->where('status', 'posted'))->formatStateUsing(fn ($state) => Money::format((int) $state))),
+                TextColumn::make('description')->label('المادة')->wrap()->searchable(),
+                TextColumn::make('buyer')->label('عند المشترك')->state(fn (SecondarySale $r) => $r->subscriber?->full_name ?? $r->buyer_name ?? '—'),
+                TextColumn::make('cost_amount')->label('سعر الشراء')->formatStateUsing(fn ($state) => Money::format((int) $state, false))->placeholder('—')
+                    ->summarize(Sum::make()->label('المشتريات')->query(fn ($query) => $query->where('status', 'posted'))->formatStateUsing(fn ($state) => Money::format((int) $state))),
+                TextColumn::make('amount')->label('السعر المحسوب عليه')->formatStateUsing(fn ($state) => Money::format($state, false))
+                    ->summarize(Sum::make()->label('المبيعات')->query(fn ($query) => $query->where('status', 'posted'))->formatStateUsing(fn ($state) => Money::format((int) $state))),
+                TextColumn::make('profit')->label('الربح')->placeholder('—')
+                    ->state(fn (SecondarySale $r) => $r->cost_amount === null ? null : (int) $r->amount - (int) $r->cost_amount)
+                    ->formatStateUsing(fn ($state) => Money::format((int) $state, false))
+                    ->color(fn ($state) => $state === null ? null : ($state < 0 ? 'danger' : 'success')),
                 TextColumn::make('creator.name')->label('سجّله')->placeholder('—'),
                 TextColumn::make('status')->label('الحالة')->badge()
                     ->formatStateUsing(fn (string $state) => SecondarySale::STATUSES[$state] ?? $state)
@@ -91,14 +97,17 @@ class SecondarySaleResource extends Resource
 
     public static function recordAction(): Action
     {
-        return Action::make('newSecondarySale')->label('تسجيل بيع ثانوي')->icon(Heroicon::OutlinedPlus)
+        return Action::make('newSecondarySale')->label('تسجيل مادة ثانوية')->icon(Heroicon::OutlinedPlus)
             ->visible(fn () => auth()->user()->can('secondary_sales.create'))
             ->fillForm(fn () => ['idempotency_key' => (string) Str::uuid()])
-            ->modalDescription('يُحسب وحده: لا يدخل الصناديق ولا المبيعات ولا المشتريات ولا الربح، ولا يغيّر أي رصيد أو دين.')
+            ->modalDescription('تُحسب وحدها: ما تدخل الصناديق ولا المبيعات والمشتريات العامة ولا الربح، وما تطلع بحساب المشترك ولا تغيّر أي رصيد أو دين.')
             ->schema([
                 Hidden::make('idempotency_key'),
-                TextInput::make('description')->label('ماذا بعت')->required()->maxLength(200),
-                TextInput::make('amount')->label('المبلغ')->integer()->minValue(1)->suffix('د.ع')->required(),
+                TextInput::make('description')->label('المادة المشتراة')->required()->maxLength(200)->placeholder('مثال: كيبل 50 متر + كونكتر'),
+                TextInput::make('cost')->label('سعر الشراء')->integer()->minValue(0)->suffix('د.ع')->live(onBlur: true)
+                    ->helperText('بكم اشتريتها. اختياري، بس بدونه ما ينحسب ربحها.'),
+                TextInput::make('amount')->label('السعر المحسوب على المشترك')->integer()->minValue(1)->suffix('د.ع')->required()->live(onBlur: true)
+                    ->helperText(fn ($get) => filled($get('cost')) && filled($get('amount')) ? 'الربح: '.Money::format((int) $get('amount') - (int) $get('cost')) : null),
                 Select::make('subscriber_id')->label('المشترك (اختياري)')->searchable()
                     ->getSearchResultsUsing(fn (string $search) => Subscriber::query()->search($search)->limit(20)->pluck('full_name', 'id')->all())
                     ->getOptionLabelUsing(fn ($value) => Subscriber::find($value)?->full_name),
@@ -109,7 +118,8 @@ class SecondarySaleResource extends Resource
                 self::run($action, fn () => app(SecondarySaleService::class)->record(
                     $data['description'], (int) $data['amount'], filled($data['subscriber_id'] ?? null) ? (int) $data['subscriber_id'] : null,
                     $data['buyer_name'] ?? null, $data['notes'] ?? null, $data['idempotency_key'] ?? null,
-                ), 'سُجّل البيع الثانوي');
+                    filled($data['cost'] ?? null) ? (int) $data['cost'] : null,
+                ), 'سُجّلت المادة');
             });
     }
 
@@ -121,8 +131,8 @@ class SecondarySaleResource extends Resource
             ->requiresConfirmation()
             ->modalHeading('تصفير المبيعات الثانوية')
             ->schema([
-                Text::make(fn () => 'المجموع الآن: '.Money::format(app(SecondarySaleService::class)->totals()['total'])
-                    .'. يبدأ العدّ من جديد، وتبقى كل المبيعات في السجل. لا يتغيّر أي رصيد.'),
+                Text::make(fn () => ($t = app(SecondarySaleService::class)->totals())['count'] >= 0 ? 'المبيعات: '.Money::format($t['total']).' · المشتريات: '.Money::format($t['purchases']).' · الربح: '.Money::format($t['profit'])
+                    .'. يبدأ العدّ من جديد، وتبقى كل المواد في السجل. لا يتغيّر أي رصيد.' : ''),
                 Textarea::make('notes')->label('ملاحظة (اختياري)')->rows(2),
             ])
             ->modalSubmitActionLabel('تصفير')

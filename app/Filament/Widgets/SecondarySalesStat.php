@@ -29,7 +29,7 @@ class SecondarySalesStat extends StatsOverviewWidget
 
     protected function getColumns(): int
     {
-        return 1;
+        return 3;
     }
 
     protected function getStats(): array
@@ -38,11 +38,19 @@ class SecondarySalesStat extends StatsOverviewWidget
 
         return [
             Stat::make('المبيعات الثانوية', Money::format($t['total']))
-                ->description("{$t['count']} بيع منذ آخر تصفير · تُحسب وحدها ولا تدخل أي رصيد")
+                ->description("{$t['count']} مادة منذ آخر تصفير · تُحسب وحدها ولا تدخل أي رصيد")
                 ->descriptionIcon('heroicon-m-square-2-stack')
                 ->color('info')
                 ->url(SecondarySaleResource::getUrl())
                 ->extraAttributes(['data-test' => 'secondary-sales']),
+            Stat::make('المشتريات الثانوية', Money::format($t['purchases']))
+                ->description('سعر شراء المواد الثانوية منذ آخر تصفير')
+                ->descriptionIcon('heroicon-m-shopping-cart')
+                ->url(SecondarySaleResource::getUrl()),
+            Stat::make('ربح الثانوية', ($t['profit'] > 0 ? '+' : '').Money::format($t['profit']))
+                ->description($t['priced'] < $t['count'] ? 'من '.$t['priced'].' مادة مكتوب سعر شرائها' : 'المبيعات ناقص المشتريات')
+                ->color($t['profit'] < 0 ? 'danger' : 'success')
+                ->extraAttributes(['data-test' => 'secondary-profit']),
         ];
     }
 }
