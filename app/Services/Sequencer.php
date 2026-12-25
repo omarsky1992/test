@@ -24,6 +24,7 @@ class Sequencer
         'advance_repayment' => 'LR',
         'card_reset' => 'Z',
         'secondary_sale' => 'SS',
+        'secondary_purchase' => 'SP',
     ];
 
     public function next(string $docType, DateTimeInterface $at): string

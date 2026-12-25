@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Dashboard;
 use App\Filament\Resources\SecondarySales\Pages\ListSecondarySales;
-use App\Filament\Resources\Subscribers\SubscriberResource;
 use App\Filament\Widgets\PeriodStats;
 use App\Filament\Widgets\SecondarySalesStat;
 use App\Models\AuditLog;
@@ -32,7 +31,7 @@ class SecondarySalesTest extends TestCase
 
         Livewire::test(ListSecondarySales::class)
             ->callAction('newSecondarySale', data: ['description' => 'شاحن', 'amount' => 15000, 'subscriber_id' => $subscriber->id, 'idempotency_key' => $key = (string) Str::uuid()])
-            ->assertNotified('سُجّلت المادة')
+            ->assertNotified('سُجّل البيع الثانوي')
             ->assertSee('كرار حسن')->assertSee('15,000');
         app(SecondarySaleService::class)->record('شاحن', 15000, $subscriber->id, idempotencyKey: $key);
         $this->assertSame(1, SecondarySale::count(), 'the same click twice records once');
@@ -83,23 +82,5 @@ class SecondarySalesTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
-    }
-
-    public function test_a_secondary_purchase_price_gives_the_profit_and_never_shows_on_the_subscriber(): void
-    {
-        $subscriber = $this->account('حيدر سالم')->subscriber;
-        Livewire::test(ListSecondarySales::class)
-            ->callAction('newSecondarySale', data: ['description' => 'كيبل 50 متر', 'cost' => 12000, 'amount' => 20000, 'subscriber_id' => $subscriber->id, 'idempotency_key' => (string) Str::uuid()])
-            ->assertNotified('سُجّلت المادة')->assertSee('12,000')->assertSee('8,000');
-        $sales = app(SecondarySaleService::class);
-        $sales->record('شاحن', 5000); // no purchase price written: not in the profit
-        $t = $sales->totals();
-        $this->assertSame([25000, 12000, 8000, 1, 2], [$t['total'], $t['purchases'], $t['profit'], $t['priced'], $t['count']]);
-        Livewire::test(SecondarySalesStat::class)->assertSee('المشتريات الثانوية')->assertSee('12,000')->assertSee('8,000');
-
-        // Nothing on his page: no ledger line, no audit entry under his name.
-        $this->assertSame(0, AuditLog::where('subscriber_id', $subscriber->id)->where('action', 'like', 'secondary%')->count());
-        $this->get(SubscriberResource::getUrl('view', ['record' => $subscriber]))->assertOk()->assertDontSee('كيبل 50 متر');
-        $this->assertSame(0, LedgerEntry::where('subscriber_id', $subscriber->id)->count());
     }
 }

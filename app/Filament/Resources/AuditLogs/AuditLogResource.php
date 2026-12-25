@@ -62,7 +62,7 @@ class AuditLogResource extends Resource
         'note.created' => 'ملاحظة جديدة', 'note.closed' => 'إغلاق ملاحظة', 'note.deleted' => 'حذف ملاحظة',
         'blacklist.added' => 'إضافة للقائمة السوداء', 'blacklist.removed' => 'إزالة من القائمة السوداء',
         'location.deleted' => 'حذف موقع البيت', 'location.photo_deleted' => 'حذف صورة البيت',
-        'secondary_sale.created' => 'مبيعات ثانوية', 'secondary_sale.voided' => 'إلغاء مبيعات ثانوية', 'secondary_sales.reset' => 'تصفير المبيعات الثانوية',
+        'secondary_sale.created' => 'مبيعات ثانوية', 'secondary_purchase.created' => 'مشتريات ثانوية', 'secondary_purchase.voided' => 'إلغاء شراء ثانوي', 'secondary_sale.voided' => 'إلغاء مبيعات ثانوية', 'secondary_sales.reset' => 'تصفير المبيعات الثانوية',
         'stock.added' => 'إضافة كروت', 'stock.activated' => 'تفعيل كارت', 'stock.dispensed' => 'صرف كارت', 'stock.voided' => 'إلغاء كارت',
         'period.closed' => 'تصفير المبيعات/المشتريات', 'period.opened' => 'فتح فترة', 'report.rotation_sent' => 'إرسال تقرير الدوّار',
         'whatsapp.command' => 'أمر واتساب', 'whatsapp.unauthorized' => 'رقم غير مخوّل', 'whatsapp.test_sent' => 'اختبار رسالة واتساب',

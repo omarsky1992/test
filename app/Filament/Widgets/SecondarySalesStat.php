@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Resources\SecondaryPurchases\SecondaryPurchaseResource;
 use App\Filament\Resources\SecondarySales\SecondarySaleResource;
 use App\Services\SecondarySaleService;
 use App\Support\Money;
@@ -38,17 +39,18 @@ class SecondarySalesStat extends StatsOverviewWidget
 
         return [
             Stat::make('المبيعات الثانوية', Money::format($t['total']))
-                ->description("{$t['count']} مادة منذ آخر تصفير · تُحسب وحدها ولا تدخل أي رصيد")
+                ->description("{$t['count']} بيع منذ آخر تصفير · تُحسب وحدها ولا تدخل أي رصيد")
                 ->descriptionIcon('heroicon-m-square-2-stack')
                 ->color('info')
                 ->url(SecondarySaleResource::getUrl())
                 ->extraAttributes(['data-test' => 'secondary-sales']),
             Stat::make('المشتريات الثانوية', Money::format($t['purchases']))
-                ->description('سعر شراء المواد الثانوية منذ آخر تصفير')
+                ->description("{$t['purchases_count']} شراء منذ آخر تصفير")
                 ->descriptionIcon('heroicon-m-shopping-cart')
-                ->url(SecondarySaleResource::getUrl()),
+                ->url(auth()->user()->can('secondary_purchases.view') ? SecondaryPurchaseResource::getUrl() : null)
+                ->extraAttributes(['data-test' => 'secondary-purchases']),
             Stat::make('ربح الثانوية', ($t['profit'] > 0 ? '+' : '').Money::format($t['profit']))
-                ->description($t['priced'] < $t['count'] ? 'من '.$t['priced'].' مادة مكتوب سعر شرائها' : 'المبيعات ناقص المشتريات')
+                ->description('المبيعات الثانوية ناقص المشتريات الثانوية')
                 ->color($t['profit'] < 0 ? 'danger' : 'success')
                 ->extraAttributes(['data-test' => 'secondary-profit']),
         ];
