@@ -365,6 +365,7 @@ class EmployeeFinance
                     $e->txn_type === 'fund_transfer' => ['custody_in', 'تحويل إلى العهدة'],
                     $e->txn_type === 'reversal' => ['reversal', 'إلغاء عملية'],
                     $e->txn_type === 'card_reset' => ['reset', 'تصفير رصيد العهدة'],
+                    $e->txn_type === 'sale_box_change' => ['box_change', $amount < 0 ? 'تصحيح بيع: نُقل من العهدة' : 'تصحيح بيع: نُقل إلى العهدة'],
                     $e->txn_type === 'payment_box_change' => ['box_change', $amount < 0 ? 'تصحيح سند: نُقل من العهدة' : 'تصحيح سند: نُقل إلى العهدة'],
                     default => ['custody_other', $e->memo ?? $e->txn_type],
                 };

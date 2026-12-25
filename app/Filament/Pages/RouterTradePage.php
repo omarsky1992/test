@@ -121,6 +121,12 @@ class RouterTradePage extends Page
             });
     }
 
+    /** «تصحيح الصندوق» of a router sale, from its row: mountAction('changeSaleBox', {id}). */
+    public function changeSaleBoxAction(): Action
+    {
+        return DeviceSaleResource::changeBoxAction();
+    }
+
     /** The rows of the lists on this page open it with mountAction('editItem', {kind, id}). */
     public function editItemAction(): Action
     {
@@ -170,6 +176,7 @@ class RouterTradePage extends Page
             'operations' => app(AccountingPeriods::class)->operations($totals['since'], CarbonImmutable::now()->addSecond(), exact: true, routers: true),
             'closings' => PeriodClosing::with('closer')->where('scope', 'routers')->latest('ends_at')->limit(24)->get(),
             'canEdit' => auth()->user()->can('routers.manage'),
+            'canChangeBox' => auth()->user()->can('sales.change_box'),
         ];
     }
 }

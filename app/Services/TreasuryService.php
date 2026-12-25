@@ -27,6 +27,7 @@ use App\Models\SettlementDistribution;
 use App\Support\Arabic;
 use App\WhatsApp\Notifier;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -150,6 +151,7 @@ class TreasuryService
 
     public const TXN_LABELS = [
         'payment' => 'قبض من مشترك',
+        'sale_box_change' => 'تصحيح صندوق بيع',
         'expense' => 'مصروف / مشتريات',
         'fund_transfer' => 'تحويل بين الصناديق',
         'opening_balance' => 'رصيد ابتدائي',
@@ -561,10 +563,58 @@ class TreasuryService
             if ($debt && $debt->paid_amount > 0) {
                 throw new BusinessRuleException('على دين هذا البيع تسديدات. ألغِ سندات القبض أولاً.');
             }
+            // A box correction is undone first, so the money leaves the box it is in now.
+            $changes = FinancialTransaction::where('txn_type', 'sale_box_change')->where('source_type', $sale->getMorphClass())->where('source_id', $sale->id)
+                ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('financial_transactions as r')->whereColumn('r.reverses_txn_id', 'financial_transactions.id'))
+                ->orderByDesc('id')->get();
+            foreach ($changes as $change) {
+                $this->ledger->reverse($change, CarbonImmutable::now(), "إلغاء تصحيح صندوق البيع {$sale->number}");
+            }
             $this->ledger->reverse(FinancialTransaction::findOrFail($sale->txn_id), CarbonImmutable::now(), "إلغاء البيع {$sale->number}");
             $debt?->update(['status' => DebtStatus::Voided, 'voided_at' => now(), 'voided_by' => Auth::id(), 'void_reason' => $reason]);
             $sale->update(['status' => DocumentStatus::Voided, 'voided_at' => now(), 'voided_by' => Auth::id(), 'void_reason' => $reason]);
             $this->audit->log('sale.voided', $sale, null, ['number' => $sale->number], $reason, $sale->subscriber_id);
+
+            return $sale;
+        });
+    }
+
+    /**
+     * «تصحيح الصندوق» of a paid sale: its money moves to the right box (e.g. one employee's custody to
+     * another's) by one posting (debit the new box, credit the old); nothing is edited but the sale's box.
+     * A later void undoes it first.
+     */
+    public function changeSaleBox(DeviceSale $sale, MoneyAccount $to, string $reason): DeviceSale
+    {
+        if (! Auth::user()?->can('sales.change_box')) {
+            throw new AuthorizationException('لا تملك صلاحية تصحيح صندوق البيع.');
+        }
+        if (trim($reason) === '') {
+            throw new BusinessRuleException('اكتب سبب التصحيح.');
+        }
+
+        return DB::transaction(function () use ($sale, $to, $reason) {
+            $sale = DeviceSale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
+            if ($sale->status !== DocumentStatus::Posted) {
+                throw new BusinessRuleException('لا يُصحَّح بيع ملغى.');
+            }
+            if ($sale->settlement !== 'paid' || ! $sale->money_account_id) {
+                throw new BusinessRuleException('هذا البيع بالدين، ما دخل بصندوق.');
+            }
+            if (! $to->is_active || $to->kind === MoneyAccountKind::Company) {
+                throw new BusinessRuleException('اختر صندوقاً أو عهدة فعّالة.');
+            }
+            $from = MoneyAccount::findOrFail($sale->money_account_id);
+            if ($from->id === $to->id) {
+                throw new BusinessRuleException('نفس الصندوق، ما تغيّر شي.');
+            }
+            $tag = ['subscriber_id' => $sale->subscriber_id, 'account_id' => $sale->account_id];
+            $this->ledger->post('sale_box_change', CarbonImmutable::now(), [
+                ['account' => $to->ledger_account_id, 'debit' => (int) $sale->total_amount, ...$tag],
+                ['account' => $from->ledger_account_id, 'credit' => (int) $sale->total_amount, ...$tag],
+            ], $sale, "تصحيح صندوق البيع {$sale->number}: من {$from->name} إلى {$to->name}", $sale->branch_id);
+            $sale->update(['money_account_id' => $to->id]);
+            $this->audit->log('sale.box_changed', $sale, ['money_account' => $from->name], ['money_account' => $to->name, 'amount' => (int) $sale->total_amount], $reason, $sale->subscriber_id);
 
             return $sale;
         });

@@ -22,6 +22,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -66,6 +67,7 @@ class DeviceSaleResource extends Resource
                 TextColumn::make('itemType.name_ar')->label('النوع')->badge(),
                 TextColumn::make('description')->label('الوصف')->wrap(),
                 TextColumn::make('buyer')->label('المشتري')->state(fn (DeviceSale $r) => $r->subscriber?->full_name ?? $r->buyer_name ?? '—'),
+                TextColumn::make('moneyAccount.name')->label('استُلم في')->placeholder('دين')->toggleable(),
                 TextColumn::make('total_amount')->label('المبلغ')->formatStateUsing(fn ($state) => Money::format($state, false))
                     ->summarize(Sum::make()->label('المجموع')->query(fn ($query) => $query->where('status', DocumentStatus::Posted))->formatStateUsing(fn ($state) => Money::format((int) $state))),
                 TextColumn::make('profit')->label('الربح')
@@ -77,6 +79,7 @@ class DeviceSaleResource extends Resource
                 TextColumn::make('status')->label('الحالة')->badge(),
             ])
             ->recordActions([
+                self::changeBoxAction(),
                 RouterTradePage::editAction(),
                 Action::make('void')->label('إلغاء')->icon(Heroicon::OutlinedNoSymbol)->color('danger')
                     ->authorize('sales.void')
@@ -85,6 +88,36 @@ class DeviceSaleResource extends Resource
                     ->schema([Textarea::make('reason')->label('السبب')->required()])
                     ->action(fn (array $data, DeviceSale $record, Action $action) => MoneyAccountResource::run($action, fn () => app(TreasuryService::class)->voidDeviceSale($record, $data['reason']))),
             ]);
+    }
+
+    /**
+     * «تصحيح الصندوق»: a paid sale's money to the right box or custody (e.g. from one employee's custody
+     * to another's), through TreasuryService::changeSaleBox. Used on the table rows and, with arguments
+     * ['id' => …], on the routers' page.
+     */
+    public static function changeBoxAction(): Action
+    {
+        $sale = fn (?DeviceSale $record, array $arguments) => $record ?? DeviceSale::find($arguments['id'] ?? 0);
+
+        return Action::make('changeSaleBox')->label('تصحيح الصندوق')->icon(Heroicon::OutlinedArrowsRightLeft)->color('gray')
+            ->visible(fn (?DeviceSale $record = null) => auth()->user()->can('sales.change_box')
+                && (! $record || ($record->status === DocumentStatus::Posted && $record->settlement === 'paid')))
+            ->modalHeading(fn (?DeviceSale $record = null, array $arguments = []) => 'تصحيح صندوق البيع '.($sale($record, $arguments)?->number ?? ''))
+            ->schema(fn (?DeviceSale $record = null, array $arguments = []) => [
+                Text::make(fn () => ($s = $sale($record, $arguments))
+                    ? 'المبلغ '.Money::format((int) $s->total_amount).' موجود الآن في «'.($s->moneyAccount?->name ?? '—').'». يُنقل للصندوق اللي تختاره بحركة تصحيح، والبيع نفسه ما يتغيّر.' : ''),
+                Select::make('money_account_id')->label('الصندوق أو العهدة الصحيحة')->required()->searchable()
+                    ->options(fn () => MoneyAccount::where('is_active', true)->where('kind', '<>', MoneyAccountKind::Company)
+                        ->whereKeyNot($sale($record, $arguments)?->money_account_id ?? 0)->orderBy('name')->pluck('name', 'id')),
+                Textarea::make('reason')->label('السبب')->required()->rows(2)->placeholder('مثال: استلمها أحمد مو علي'),
+            ])
+            ->action(function (array $data, Action $action, ?DeviceSale $record = null, array $arguments = []) use ($sale) {
+                $s = $sale($record, $arguments);
+                if (! $s) {
+                    return;
+                }
+                MoneyAccountResource::run($action, fn () => app(TreasuryService::class)->changeSaleBox($s, MoneyAccount::findOrFail($data['money_account_id']), $data['reason']));
+            });
     }
 
     public static function recordAction(bool $router = false): Action

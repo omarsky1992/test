@@ -32,8 +32,11 @@
                                     <td style="{{ $td }};white-space:nowrap">{{ $op['at']?->setTimezone($tz)->format('m/d H:i') }}</td>
                                     <td style="{{ $td }}"><b>{{ $op['kind'] }}</b> <span style="color:var(--subs-muted)">{{ $op['number'] }}</span><div style="font-size:12px;color:var(--subs-muted)">{{ $op['details'] }}</div></td>
                                     <td style="{{ $td }};text-align:end;font-weight:700">{{ Money::format($op['amount'], false) }}</td>
-                                    @if ($canEdit)
-                                        <td style="{{ $td }};white-space:nowrap"><x-filament::link tag="button" wire:click="mountAction('editItem', { kind: '{{ $kind }}', id: {{ $op['id'] }} })">تعديل / نقل</x-filament::link></td>
+                                    @if ($canEdit || ($kind === 'sale' && $canChangeBox))
+                                        <td style="{{ $td }};white-space:nowrap">
+                                            @if ($canEdit)<x-filament::link tag="button" wire:click="mountAction('editItem', { kind: '{{ $kind }}', id: {{ $op['id'] }} })">تعديل / نقل</x-filament::link>@endif
+                                            @if ($kind === 'sale' && $canChangeBox)<br><x-filament::link tag="button" wire:click="mountAction('changeSaleBox', { id: {{ $op['id'] }} })">تصحيح الصندوق</x-filament::link>@endif
+                                        </td>
                                     @endif
                                 </tr>
                             @empty
